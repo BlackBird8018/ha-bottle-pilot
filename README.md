@@ -3,6 +3,8 @@ SPDX-FileCopyrightText: 2026 BlackBird8018
 SPDX-License-Identifier: Apache-2.0
 -->
 
+<img src="custom_components/bottle_pilot/brand/icon.png" alt="BottlePilot icon" width="96" align="right">
+
 # BottlePilot – warm the baby bottle from bed with Home Assistant
 
 BottlePilot turns a simple water-bath bottle warmer (developed with the NUK Thermo 3in1)

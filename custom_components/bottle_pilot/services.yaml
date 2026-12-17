@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: 2026 BlackBird8018
+# SPDX-License-Identifier: Apache-2.0
+
+start:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: bottle_pilot
+    volume:
+      example: 90
+      selector:
+        number:
+          min: 10
+          max: 300
+          step: 10
+          unit_of_measurement: ml
+    mode:
+      selector:
+        select:
+          options:
+            - express
+            - precise
+          translation_key: mode
+    fridge:
+      selector:
+        boolean:
+
+stop:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: bottle_pilot
+
+set_preferences:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: bottle_pilot
+    volume:
+      selector:
+        number:
+          min: 10
+          max: 300
+          step: 10
+          unit_of_measurement: ml
+    mode:
+      selector:
+        select:
+          options:
+            - express
+            - precise
+          translation_key: mode
+    fridge:
+      selector:
+        boolean:
+
+log_feeding:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: bottle_pilot
+    time:
+      example: "2026-12-17T23:05:00+01:00"
+      selector:
+        text:
+    breasts:
+      example: "LR"
+      selector:
+        text:
+    ml:
+      example: 80
+      selector:
+        number:
+          min: 0
+          max: 500
+          step: 10
+          unit_of_measurement: ml
+
+update_feeding:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: bottle_pilot
+    id:
+      required: true
+      selector:
+        text:
+    time:
+      selector:
+        text:
+    breasts:
+      selector:
+        text:
+    ml:
+      selector:
+        number:
+          min: 0
+          max: 500
+          step: 10
+          unit_of_measurement: ml
+
+delete_feeding:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: bottle_pilot
+    id:
+      required: true
+      selector:
+        text:

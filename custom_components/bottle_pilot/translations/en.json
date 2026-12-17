@@ -1,0 +1,258 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BottlePilot",
+        "description": "Choose the plug of the bottle warmer. Its power reading is all BottlePilot needs. Fill the warmer with water as usual and set the knob to \"Babyflasche\".",
+        "data": {
+          "switch_entity": "Smart plug of the warmer",
+          "power_entity": "Power of the plug",
+          "nursing": "Log nursing (left/right)"
+        },
+        "data_description": {
+          "nursing": "Off: no breast buttons, no left/right suggestion – bottle only."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This plug is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BottlePilot",
+        "data": {
+          "switch_entity": "Smart plug of the warmer",
+          "power_entity": "Power of the plug",
+          "bath_temperature_entity": "Bath thermometer (optional, more accurate)",
+          "room_temperature_entity": "Room temperature (optional)",
+          "nursing": "Log nursing (left/right)",
+          "volumes": "Amounts (ml, comma separated)",
+          "notify_targets": "Push notifications to",
+          "prewarm_minutes": "Reminder before the next feeding (0 = off)",
+          "target_temperature": "Target temperature (Precise)",
+          "hold_minutes": "Keep warm for",
+          "express_peak": "Express: bath limit",
+          "room_temperature": "Room temperature (without sensor)",
+          "fridge_temperature": "Fridge temperature",
+          "knob_cutoff": "Cut-off temperature of the knob setting"
+        },
+        "data_description": {
+          "nursing": "Off: no breast buttons, no left/right suggestion – bottle only.",
+          "hold_minutes": "The NUK manual allows at most 20 minutes.",
+          "express_peak": "Express heats until the bottle would reach this temperature if left in. You get a push to take it out at 37 °C.",
+          "knob_cutoff": "Bath temperature at which the NUK switches itself off (knob on \"Babyflasche\": about 49 °C). Used as a reference point.",
+          "bath_temperature_entity": "Not needed. Only for calibration or the more accurate Plus mode."
+        }
+      }
+    }
+  },
+  "device": {
+    "warmer": {
+      "name": "Bottle warmer"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "idle": "Ready",
+          "heating": "Heating",
+          "equalizing": "Equalizing",
+          "ready": "Take out",
+          "holding": "Keeping warm",
+          "done": "Done"
+        }
+      },
+      "bottle_temperature": {
+        "name": "Bottle (estimated)"
+      },
+      "bath_temperature": {
+        "name": "Water bath (estimated)"
+      },
+      "ready_time": {
+        "name": "Ready at"
+      },
+      "next_feeding": {
+        "name": "Next feeding"
+      },
+      "today_amount": {
+        "name": "Drunk today"
+      },
+      "next_breast": {
+        "name": "Next side",
+        "state": {
+          "left": "Left",
+          "right": "Right"
+        }
+      }
+    },
+    "select": {
+      "volume": {
+        "name": "Amount"
+      },
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "express": "Express",
+          "precise": "Precise"
+        }
+      }
+    },
+    "switch": {
+      "fridge": {
+        "name": "From the fridge"
+      }
+    },
+    "button": {
+      "start": {
+        "name": "Warm bottle"
+      },
+      "stop": {
+        "name": "Stop"
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "express": "Express",
+        "precise": "Precise"
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "BottlePilot is not set up."
+    },
+    "plug_unavailable": {
+      "message": "The plug is not available."
+    },
+    "feeding_not_found": {
+      "message": "Entry not found."
+    },
+    "invalid_time": {
+      "message": "Invalid time."
+    }
+  },
+  "services": {
+    "start": {
+      "name": "Warm bottle",
+      "description": "Starts warming with the given or last used settings.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Warmer",
+          "description": "Only needed with more than one warmer."
+        },
+        "volume": {
+          "name": "Amount",
+          "description": "ml in the bottle."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Express / Precise"
+        },
+        "fridge": {
+          "name": "From the fridge",
+          "description": "The bottle starts cold."
+        }
+      }
+    },
+    "stop": {
+      "name": "Stop",
+      "description": "Stops warming and switches the plug off.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Warmer",
+          "description": "Only needed with more than one warmer."
+        }
+      }
+    },
+    "set_preferences": {
+      "name": "Set preferences",
+      "description": "Amount, mode and fridge for the next run.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Warmer",
+          "description": "Only needed with more than one warmer."
+        },
+        "volume": {
+          "name": "Amount",
+          "description": "ml in the bottle."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Express / Precise"
+        },
+        "fridge": {
+          "name": "From the fridge",
+          "description": "The bottle starts cold."
+        }
+      }
+    },
+    "log_feeding": {
+      "name": "Log feeding",
+      "description": "Adds a feeding to the log.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Warmer",
+          "description": "Only needed with more than one warmer."
+        },
+        "time": {
+          "name": "Time",
+          "description": "ISO time; default now."
+        },
+        "breasts": {
+          "name": "Breasts",
+          "description": "L, R, LR or RL in the order nursed; empty = bottle only."
+        },
+        "ml": {
+          "name": "Bottle",
+          "description": "Amount drunk in ml."
+        }
+      }
+    },
+    "update_feeding": {
+      "name": "Change feeding",
+      "description": "Changes an entry of the log.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Warmer",
+          "description": "Only needed with more than one warmer."
+        },
+        "id": {
+          "name": "ID",
+          "description": "ID of the entry."
+        },
+        "time": {
+          "name": "Time",
+          "description": "ISO time; default now."
+        },
+        "breasts": {
+          "name": "Breasts",
+          "description": "L, R, LR or RL in the order nursed; empty = bottle only."
+        },
+        "ml": {
+          "name": "Bottle",
+          "description": "Amount drunk in ml."
+        }
+      }
+    },
+    "delete_feeding": {
+      "name": "Delete feeding",
+      "description": "Deletes an entry of the log.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Warmer",
+          "description": "Only needed with more than one warmer."
+        },
+        "id": {
+          "name": "ID",
+          "description": "ID of the entry."
+        }
+      }
+    }
+  }
+}

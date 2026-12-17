@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 BlackBird8018
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licence information for files that cannot carry a comment (JSON etc.).
+version = 1
+
+[[annotations]]
+path = ["**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 BlackBird8018"
+SPDX-License-Identifier = "Apache-2.0"

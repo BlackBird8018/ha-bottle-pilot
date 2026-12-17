@@ -1,0 +1,109 @@
+# SPDX-FileCopyrightText: 2026 BlackBird8018
+# SPDX-License-Identifier: Apache-2.0
+
+"""Setup, entities, warming run, feeding log and websocket."""
+
+from datetime import timedelta
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
+
+from custom_components.bottle_pilot.const import DOMAIN
+
+from .conftest import PLUG, POWER
+
+
+def _entity_id(hass, entry, platform, key):
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}")
+    assert entity_id, f"{platform}.{key} not registered"
+    return entity_id
+
+
+async def test_setup_creates_entities(hass: HomeAssistant, setup_entry) -> None:
+    assert setup_entry.state is ConfigEntryState.LOADED
+    for platform, key in [
+        ("sensor", "status"), ("sensor", "bottle_temperature"), ("sensor", "bath_temperature"),
+        ("sensor", "ready_time"), ("sensor", "next_feeding"), ("sensor", "today_amount"),
+        ("sensor", "next_breast"), ("select", "volume"), ("select", "mode"),
+        ("switch", "fridge"), ("button", "start"), ("button", "stop"),
+    ]:
+        assert hass.states.get(_entity_id(hass, setup_entry, platform, key))
+    assert hass.states.get(_entity_id(hass, setup_entry, "sensor", "status")).state == "idle"
+
+
+async def test_nursing_off_hides_breast_sensor(hass: HomeAssistant, config_entry, plug) -> None:
+    hass.config_entries.async_update_entry(config_entry, options={"nursing": False})
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{config_entry.entry_id}_next_breast") is None
+    await hass.services.async_call(DOMAIN, "log_feeding", {"breasts": "LR", "ml": 80}, blocking=True)
+    assert config_entry.runtime_data.feedings[0].breasts == ""
+
+
+async def test_warming_run_switches_plug(hass: HomeAssistant, setup_entry, plug) -> None:
+    notify = async_mock_service(hass, "notify", "mobile_app_phone")
+    await hass.services.async_call(DOMAIN, "start", {"volume": 90, "mode": "express"}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(PLUG).state == "on"
+    status = _entity_id(hass, setup_entry, "sensor", "status")
+    assert hass.states.get(status).state == "heating"
+
+    coordinator = setup_entry.runtime_data
+    run = coordinator.run
+    now = dt_util.utcnow()
+    # feed the power the real warmer would draw until the controller cuts
+    for i in range(1, 400):
+        if hass.states.get(PLUG).state == "on":
+            hass.states.async_set(POWER, str(round(run.params.power_at(run.bath), 1)))
+        coordinator._last_mono -= 5  # pretend 5 s passed
+        async_fire_time_changed(hass, now + timedelta(seconds=5 * i))
+        await hass.async_block_till_done()
+        if coordinator.run is None or coordinator.run.phase.value == "ready":
+            break
+    assert coordinator.run is not None and coordinator.run.phase.value == "ready"
+    assert hass.states.get(PLUG).state == "off"
+    assert notify and notify[0].data["title"] == "Take the bottle out"
+
+    await hass.services.async_call(DOMAIN, "stop", {}, blocking=True)
+    assert coordinator.run is None
+    assert hass.states.get(status).state == "idle"
+
+
+async def test_feeding_log_crud(hass: HomeAssistant, setup_entry) -> None:
+    res = await hass.services.async_call(
+        DOMAIN, "log_feeding", {"breasts": "rl", "ml": 70}, blocking=True, return_response=True
+    )
+    fid = res["id"]
+    coordinator = setup_entry.runtime_data
+    assert coordinator.feedings[0].breasts == "RL"
+    assert hass.states.get(_entity_id(hass, setup_entry, "sensor", "today_amount")).state == "70"
+    assert hass.states.get(_entity_id(hass, setup_entry, "sensor", "next_breast")).state == "left"
+    await hass.services.async_call(DOMAIN, "update_feeding", {"id": fid, "ml": 90}, blocking=True)
+    assert coordinator.feedings[0].ml == 90
+    await hass.services.async_call(DOMAIN, "delete_feeding", {"id": fid}, blocking=True)
+    assert coordinator.feedings == []
+
+
+async def test_websocket_subscribe(hass: HomeAssistant, setup_entry, hass_ws_client) -> None:
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/subscribe"})
+    assert (await client.receive_json())["success"]
+    event = (await client.receive_json())["event"]
+    assert event["volumes"] == [30, 60, 90, 120]
+    assert event["warmer"]["phase"] == "idle"
+    await hass.services.async_call(DOMAIN, "log_feeding", {"ml": 60}, blocking=True)
+    event = (await client.receive_json())["event"]
+    assert event["log"][0]["ml"] == 60
+
+
+async def test_restart_during_run_switches_off(hass: HomeAssistant, config_entry, plug, hass_storage) -> None:
+    hass_storage[f"{DOMAIN}.{config_entry.entry_id}"] = {
+        "version": 1, "key": f"{DOMAIN}.{config_entry.entry_id}", "data": {"running": True, "feedings": []},
+    }
+    hass.states.async_set(PLUG, "on")
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(PLUG).state == "off"

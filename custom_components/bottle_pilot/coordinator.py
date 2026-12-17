@@ -1,0 +1,482 @@
+# SPDX-FileCopyrightText: 2026 BlackBird8018
+# SPDX-License-Identifier: Apache-2.0
+
+"""Coordinator: runs the warmer, keeps the feeding log and builds the UI state."""
+
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    ACTION_START,
+    ACTION_STOP,
+    CONF_BATH_TEMPERATURE,
+    CONF_EXPRESS_PEAK,
+    CONF_FRIDGE_TEMPERATURE,
+    CONF_HOLD_MINUTES,
+    CONF_KNOB_CUTOFF,
+    CONF_NOTIFY_TARGETS,
+    CONF_NURSING,
+    CONF_POWER,
+    CONF_PREWARM_MINUTES,
+    CONF_ROOM_DEFAULT,
+    CONF_ROOM_TEMPERATURE,
+    CONF_SWITCH,
+    CONF_TARGET,
+    CONF_VOLUMES,
+    DEFAULT_EXPRESS_PEAK,
+    DEFAULT_FRIDGE,
+    DEFAULT_HOLD_MINUTES,
+    DEFAULT_KNOB_CUTOFF,
+    DEFAULT_PREWARM_MINUTES,
+    DEFAULT_ROOM,
+    DEFAULT_TARGET,
+    DEFAULT_VOLUMES,
+    DOMAIN,
+    LOG_KEEP_DAYS,
+    MAX_HOLD_MINUTES,
+    STORAGE_VERSION,
+    TICK,
+)
+from .feeding import Feeding, clean_breasts, predict_next, summary
+from .model import Event, Mode, Phase, RunConfig, WarmRun
+from .texts import text
+
+_LOGGER = logging.getLogger(__name__)
+
+type BottlePilotConfigEntry = ConfigEntry[BottlePilotCoordinator]
+
+PLUG_LOST_AFTER = 30.0  # s without a usable plug reading -> stop
+EXTERNAL_OFF_AFTER = 10.0  # s after our last command
+ETA_EVERY = 30.0  # s
+UI_LOG_DAYS = 8
+
+
+def parse_volumes(value: str | None) -> list[int]:
+    out: list[int] = []
+    for part in (value or DEFAULT_VOLUMES).replace(";", ",").split(","):
+        try:
+            v = int(float(part.strip()))
+        except ValueError:
+            continue
+        if 10 <= v <= 300 and v not in out:
+            out.append(v)
+    return sorted(out) or [30, 60, 90, 120]
+
+
+def _float_state(hass: HomeAssistant, entity_id: str | None) -> float | None:
+    if not entity_id:
+        return None
+    state = hass.states.get(entity_id)
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return None
+    try:
+        return float(state.state)
+    except ValueError:
+        return None
+
+
+class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Owns the warming run and the feeding log."""
+
+    config_entry: BottlePilotConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: BottlePilotConfigEntry) -> None:
+        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN)
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
+        )
+        self.feedings: list[Feeding] = []
+        self.volume: int = 90
+        self.mode: Mode = Mode.PRECISE
+        self.fridge: bool = False
+        self.run: WarmRun | None = None
+        self.last_phase: Phase = Phase.IDLE
+        self._run_started: datetime | None = None
+        self._last_mono: float | None = None
+        self._last_cmd: float = 0.0
+        self._plug_lost_since: float | None = None
+        self._eta_s: float | None = None
+        self._eta_at: float = 0.0
+        self._unsub_tick: CALLBACK_TYPE | None = None
+        self._prewarm_sent_for: str | None = None
+
+    # ---- configuration -------------------------------------------------
+    @property
+    def conf(self) -> dict[str, Any]:
+        return {**self.config_entry.data, **self.config_entry.options}
+
+    @property
+    def nursing(self) -> bool:
+        return bool(self.conf.get(CONF_NURSING, True))
+
+    @property
+    def volumes(self) -> list[int]:
+        return parse_volumes(self.conf.get(CONF_VOLUMES))
+
+    @property
+    def language(self) -> str:
+        return self.hass.config.language
+
+    # ---- storage -------------------------------------------------------
+    async def async_load(self) -> None:
+        stored = await self._store.async_load() or {}
+        for raw in stored.get("feedings", []):
+            t = dt_util.parse_datetime(raw.get("time", ""))
+            if t is None:
+                continue
+            self.feedings.append(
+                Feeding(raw["id"], t, clean_breasts(raw.get("breasts")), int(raw.get("ml", 0)))
+            )
+        prefs = stored.get("prefs", {})
+        self.volume = int(prefs.get("volume", 90))
+        try:
+            self.mode = Mode(prefs.get("mode", Mode.PRECISE))
+        except ValueError:
+            self.mode = Mode.PRECISE
+        self.fridge = bool(prefs.get("fridge", False))
+        if self.volume not in self.volumes:
+            self.volume = self.volumes[min(2, len(self.volumes) - 1)]
+        if stored.get("running"):
+            # HA restarted during a run: never leave the heater on unattended
+            await self._async_plug(False)
+            await self._async_notify("restart_title", "restart")
+            await self._async_save()
+
+    def _dump(self) -> dict[str, Any]:
+        return {
+            "feedings": [f.as_dict() for f in sorted(self.feedings, key=lambda f: f.time)],
+            "prefs": {"volume": self.volume, "mode": self.mode.value, "fridge": self.fridge},
+            "running": self.run is not None,
+        }
+
+    async def _async_save(self) -> None:
+        await self._store.async_save(self._dump())
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        return self.snapshot()
+
+    @callback
+    def _push(self) -> None:
+        self.async_set_updated_data(self.snapshot())
+
+    async def async_shutdown(self) -> None:
+        self._stop_ticking()
+        await super().async_shutdown()
+
+    # ---- plug ----------------------------------------------------------
+    def _plug_state(self) -> tuple[bool | None, float | None]:
+        state = self.hass.states.get(self.conf[CONF_SWITCH])
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            plug_on = None
+        else:
+            plug_on = state.state == STATE_ON
+        return plug_on, _float_state(self.hass, self.conf[CONF_POWER])
+
+    async def _async_plug(self, on: bool) -> None:
+        entity_id = self.conf[CONF_SWITCH]
+        domain = entity_id.split(".", 1)[0]
+        self._last_cmd = time.monotonic()
+        try:
+            await self.hass.services.async_call(
+                domain, "turn_on" if on else "turn_off", {"entity_id": entity_id}, blocking=True
+            )
+        except HomeAssistantError as err:
+            _LOGGER.warning("Could not switch %s: %s", entity_id, err)
+
+    # ---- preferences ---------------------------------------------------
+    async def async_set_preferences(
+        self, volume: int | None = None, mode: str | None = None, fridge: bool | None = None
+    ) -> None:
+        if volume is not None:
+            self.volume = int(volume)
+        if mode is not None:
+            self.mode = Mode(mode)
+        if fridge is not None:
+            self.fridge = bool(fridge)
+        await self._async_save()
+        self._push()
+
+    # ---- warming -------------------------------------------------------
+    async def async_start(
+        self, volume: int | None = None, mode: str | None = None, fridge: bool | None = None
+    ) -> None:
+        if self.run is not None:
+            return
+        await self.async_set_preferences(volume, mode, fridge)
+        plug_on, _ = self._plug_state()
+        if plug_on is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="plug_unavailable"
+            )
+        conf = self.conf
+        room = _float_state(self.hass, conf.get(CONF_ROOM_TEMPERATURE))
+        if room is None:
+            room = float(conf.get(CONF_ROOM_DEFAULT, DEFAULT_ROOM))
+        bath = _float_state(self.hass, conf.get(CONF_BATH_TEMPERATURE))
+        start_bottle = float(conf.get(CONF_FRIDGE_TEMPERATURE, DEFAULT_FRIDGE)) if self.fridge else room
+        hold = min(MAX_HOLD_MINUTES, int(conf.get(CONF_HOLD_MINUTES, DEFAULT_HOLD_MINUTES)))
+        cfg = RunConfig(
+            ml=float(self.volume),
+            mode=self.mode,
+            start_bottle=start_bottle,
+            start_bath=bath if bath is not None else room,
+            room=room,
+            target=float(conf.get(CONF_TARGET, DEFAULT_TARGET)),
+            express_peak=float(conf.get(CONF_EXPRESS_PEAK, DEFAULT_EXPRESS_PEAK)),
+            hold_s=hold * 60.0,
+            knob_cutoff=float(conf.get(CONF_KNOB_CUTOFF, DEFAULT_KNOB_CUTOFF)),
+        )
+        self.run = WarmRun(cfg)
+        self.last_phase = Phase.HEATING
+        self._run_started = dt_util.utcnow()
+        self._last_mono = time.monotonic()
+        self._plug_lost_since = None
+        self._eta_s = self.run.eta()
+        self._eta_at = self._last_mono
+        await self._async_plug(True)
+        await self._async_save()
+        self._unsub_tick = async_track_time_interval(self.hass, self._async_tick, TICK)
+        self._push()
+
+    def _stop_ticking(self) -> None:
+        if self._unsub_tick:
+            self._unsub_tick()
+            self._unsub_tick = None
+
+    async def async_stop(self, final_phase: Phase = Phase.IDLE) -> None:
+        self._stop_ticking()
+        self.run = None
+        self.last_phase = final_phase
+        self._eta_s = None
+        await self._async_plug(False)
+        await self._async_save()
+        self._push()
+
+    async def _async_tick(self, _now: datetime) -> None:
+        run = self.run
+        if run is None:
+            return
+        mono = time.monotonic()
+        dt = mono - (self._last_mono or mono)
+        self._last_mono = mono
+        plug_on, power = self._plug_state()
+
+        if plug_on is None or (plug_on and power is None):
+            self._plug_lost_since = self._plug_lost_since or mono
+            if mono - self._plug_lost_since >= PLUG_LOST_AFTER:
+                await self._async_notify("error_title", "error")
+                await self.async_stop()
+            return
+        self._plug_lost_since = None
+
+        # switched off by hand while we wanted heat: treat as stop
+        if run.want_on and not plug_on and mono - self._last_cmd > EXTERNAL_OFF_AFTER:
+            await self.async_stop()
+            return
+
+        bath = _float_state(self.hass, self.conf.get(CONF_BATH_TEMPERATURE))
+        events = run.tick(dt, power, plug_on, bath)
+        if run.want_on != plug_on:
+            await self._async_plug(run.want_on)
+        if mono - self._eta_at >= ETA_EVERY:
+            self._eta_s = run.eta()
+            self._eta_at = mono
+        for event in events:
+            await self._async_event(event, run)
+        if run.phase == Phase.DONE:
+            await self.async_stop(Phase.DONE)
+            return
+        self._push()
+
+    async def _async_event(self, event: Event, run: WarmRun) -> None:
+        temp = f"{run.bottle:.0f}"
+        ml = int(run.cfg.ml)
+        if event == Event.READY and run.cfg.mode == Mode.EXPRESS:
+            await self._async_notify(
+                "ready_express_title", "ready_express", (ACTION_STOP, "action_taken_out"),
+                ml=ml, temp=temp,
+            )
+        elif event == Event.READY:
+            await self._async_notify(
+                "ready_precise_title", "ready_precise", (ACTION_STOP, "action_taken_out"),
+                ml=ml, temp=temp, hold=int(run.cfg.hold_s / 60),
+            )
+        elif event == Event.OVERHEAT:
+            await self._async_notify(
+                "overheat_title", "overheat", (ACTION_STOP, "action_taken_out"), temp=temp
+            )
+        elif event == Event.HOLD_END:
+            await self._async_notify("hold_end_title", "hold_end")
+        elif event == Event.TIMEOUT:
+            await self._async_notify("timeout_title", "timeout")
+        self.hass.bus.async_fire(f"{DOMAIN}_event", {"event": event.value, "bottle": round(run.bottle, 1)})
+
+    # ---- notifications -------------------------------------------------
+    async def _async_notify(
+        self,
+        title_key: str,
+        message_key: str,
+        action: tuple[str, str] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        targets = self.conf.get(CONF_NOTIFY_TARGETS) or []
+        if not targets:
+            return
+        lang = self.language
+        data: dict[str, Any] = {"tag": DOMAIN, "group": DOMAIN}
+        if action:
+            data["actions"] = [{"action": action[0], "title": text(lang, action[1])}]
+        payload = {
+            "title": text(lang, title_key),
+            "message": text(lang, message_key, **kwargs),
+            "data": data,
+        }
+        for target in targets:
+            service = target.split(".", 1)[-1]
+            try:
+                await self.hass.services.async_call("notify", service, payload)
+            except HomeAssistantError as err:
+                _LOGGER.warning("Notification via %s failed: %s", target, err)
+
+    async def async_check_prewarm(self, now: datetime) -> None:
+        minutes = int(self.conf.get(CONF_PREWARM_MINUTES, DEFAULT_PREWARM_MINUTES))
+        if minutes <= 0 or self.run is not None or not self.feedings:
+            return
+        pred = predict_next(self.feedings, now, dt_util.get_default_time_zone())
+        last = max(self.feedings, key=lambda f: f.time)
+        if pred is None or self._prewarm_sent_for == last.id:
+            return
+        if pred.start - timedelta(minutes=minutes) <= now < pred.end:
+            self._prewarm_sent_for = last.id
+            local = dt_util.as_local(pred.expected)
+            await self._async_notify(
+                "prewarm_title", "prewarm", (ACTION_START, "action_start"),
+                time=local.strftime("%H:%M"),
+            )
+
+    # ---- feeding log ---------------------------------------------------
+    def _parse_time(self, value: Any) -> datetime:
+        if value is None:
+            return dt_util.utcnow()
+        if isinstance(value, datetime):
+            t = value
+        else:
+            t = dt_util.parse_datetime(str(value))
+            if t is None:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="invalid_time"
+                )
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=dt_util.get_default_time_zone())
+        return dt_util.as_utc(t)
+
+    async def async_log_feeding(
+        self, time_: Any = None, breasts: str | None = None, ml: int = 0
+    ) -> str:
+        feeding = Feeding(
+            uuid.uuid4().hex,
+            self._parse_time(time_),
+            clean_breasts(breasts) if self.nursing else "",
+            max(0, int(ml)),
+        )
+        self.feedings.append(feeding)
+        self._trim()
+        await self._async_save()
+        self._push()
+        return feeding.id
+
+    def _find(self, feeding_id: str) -> int:
+        for i, f in enumerate(self.feedings):
+            if f.id == feeding_id:
+                return i
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="feeding_not_found"
+        )
+
+    async def async_update_feeding(
+        self,
+        feeding_id: str,
+        time_: Any = None,
+        breasts: str | None = None,
+        ml: int | None = None,
+    ) -> None:
+        i = self._find(feeding_id)
+        old = self.feedings[i]
+        self.feedings[i] = Feeding(
+            old.id,
+            self._parse_time(time_) if time_ is not None else old.time,
+            clean_breasts(breasts) if breasts is not None else old.breasts,
+            max(0, int(ml)) if ml is not None else old.ml,
+        )
+        await self._async_save()
+        self._push()
+
+    async def async_delete_feeding(self, feeding_id: str) -> None:
+        del self.feedings[self._find(feeding_id)]
+        await self._async_save()
+        self._push()
+
+    def _trim(self) -> None:
+        since = dt_util.utcnow() - timedelta(days=LOG_KEEP_DAYS)
+        self.feedings = [f for f in self.feedings if f.time >= since]
+
+    # ---- UI state ------------------------------------------------------
+    def _at(self, seconds: float | None) -> str | None:
+        if seconds is None or self._run_started is None:
+            return None
+        return (self._run_started + timedelta(seconds=seconds)).isoformat()
+
+    def snapshot(self) -> dict[str, Any]:
+        now = dt_util.utcnow()
+        tz = dt_util.get_default_time_zone()
+        plug_on, power = self._plug_state()
+        run = self.run
+        warmer: dict[str, Any] = {
+            "running": run is not None,
+            "phase": run.phase.value if run else self.last_phase.value,
+            "power": power,
+            "plug_available": plug_on is not None,
+        }
+        if run is not None:
+            warmer.update(
+                ml=int(run.cfg.ml),
+                mode=run.cfg.mode.value,
+                bottle=round(run.bottle, 1),
+                bath=round(run.bath, 1),
+                progress=round(run.progress, 3),
+                target=run.ready_temperature,
+                started=self._run_started.isoformat() if self._run_started else None,
+                eta=self._at(run.t + self._eta_s) if self._eta_s is not None else None,
+                ready_at=self._at(run.ready_at),
+                done_at=self._at(run.ready_at + run.cfg.hold_s) if run.ready_at is not None else None,
+            )
+        since = now - timedelta(days=UI_LOG_DAYS)
+        log = [
+            f.as_dict()
+            for f in sorted(self.feedings, key=lambda f: f.time, reverse=True)
+            if f.time >= since
+        ]
+        return {
+            "nursing": self.nursing,
+            "volumes": self.volumes,
+            "volume": self.volume,
+            "mode": self.mode.value,
+            "fridge": self.fridge,
+            "warmer": warmer,
+            "log": log,
+            "stats": summary(self.feedings, now, tz, self.nursing),
+        }

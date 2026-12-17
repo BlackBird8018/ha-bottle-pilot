@@ -1,0 +1,32 @@
+{
+  "entity": {
+    "sensor": {
+      "status": { "default": "mdi:baby-bottle-outline" },
+      "bottle_temperature": { "default": "mdi:baby-bottle" },
+      "bath_temperature": { "default": "mdi:water-thermometer" },
+      "ready_time": { "default": "mdi:timer-check-outline" },
+      "next_feeding": { "default": "mdi:clock-outline" },
+      "today_amount": { "default": "mdi:cup-water" },
+      "next_breast": { "default": "mdi:swap-horizontal" }
+    },
+    "select": {
+      "volume": { "default": "mdi:cup-water" },
+      "mode": { "default": "mdi:speedometer" }
+    },
+    "switch": {
+      "fridge": { "default": "mdi:fridge-outline" }
+    },
+    "button": {
+      "start": { "default": "mdi:play" },
+      "stop": { "default": "mdi:stop" }
+    }
+  },
+  "services": {
+    "start": { "service": "mdi:play" },
+    "stop": { "service": "mdi:stop" },
+    "set_preferences": { "service": "mdi:tune" },
+    "log_feeding": { "service": "mdi:notebook-plus-outline" },
+    "update_feeding": { "service": "mdi:notebook-edit-outline" },
+    "delete_feeding": { "service": "mdi:notebook-remove-outline" }
+  }
+}

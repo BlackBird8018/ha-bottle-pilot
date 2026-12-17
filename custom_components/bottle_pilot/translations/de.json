@@ -1,0 +1,258 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BottlePilot",
+        "description": "Wähle die Steckdose des Flaschenwärmers. Ihre Leistungsmessung ist alles, was BottlePilot braucht. Fülle den Wärmer wie gewohnt mit Wasser und stelle den Knopf auf \"Babyflasche\".",
+        "data": {
+          "switch_entity": "Steckdose des Wärmers",
+          "power_entity": "Leistung der Steckdose",
+          "nursing": "Stillen erfassen (links/rechts)"
+        },
+        "data_description": {
+          "nursing": "Aus: keine Brust-Knöpfe und keine Links/Rechts-Empfehlung, nur Flasche."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Diese Steckdose ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BottlePilot",
+        "data": {
+          "switch_entity": "Steckdose des Wärmers",
+          "power_entity": "Leistung der Steckdose",
+          "bath_temperature_entity": "Wasserbad-Thermometer (optional, genauer)",
+          "room_temperature_entity": "Raumtemperatur (optional)",
+          "nursing": "Stillen erfassen (links/rechts)",
+          "volumes": "Mengen (ml, durch Komma getrennt)",
+          "notify_targets": "Push-Benachrichtigungen an",
+          "prewarm_minutes": "Erinnerung vor der nächsten Mahlzeit (0 = aus)",
+          "target_temperature": "Zieltemperatur (Präzise)",
+          "hold_minutes": "Warmhalten für",
+          "express_peak": "Express: Grenze Wasserbad",
+          "room_temperature": "Raumtemperatur (ohne Sensor)",
+          "fridge_temperature": "Kühlschranktemperatur",
+          "knob_cutoff": "Abschalttemperatur der Knopfstellung"
+        },
+        "data_description": {
+          "nursing": "Aus: keine Brust-Knöpfe und keine Links/Rechts-Empfehlung, nur Flasche.",
+          "hold_minutes": "Laut NUK-Anleitung höchstens 20 Minuten.",
+          "express_peak": "Express heizt, bis das Fläschchen diese Temperatur erreichen würde, wenn es drin bleibt. Bei 37 °C kommt der Push zum Herausnehmen.",
+          "knob_cutoff": "Wasserbad-Temperatur, bei der der NUK selbst abschaltet (Knopf auf \"Babyflasche\": etwa 49 °C). Dient als Referenzpunkt.",
+          "bath_temperature_entity": "Nicht nötig. Nur zur Kalibrierung oder für den genaueren Plus-Betrieb."
+        }
+      }
+    }
+  },
+  "device": {
+    "warmer": {
+      "name": "Flaschenwärmer"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "idle": "Bereit",
+          "heating": "Heizt",
+          "equalizing": "Ausgleich",
+          "ready": "Herausnehmen",
+          "holding": "Warmhalten",
+          "done": "Fertig"
+        }
+      },
+      "bottle_temperature": {
+        "name": "Fläschchen (geschätzt)"
+      },
+      "bath_temperature": {
+        "name": "Wasserbad (geschätzt)"
+      },
+      "ready_time": {
+        "name": "Fertig um"
+      },
+      "next_feeding": {
+        "name": "Nächste Mahlzeit"
+      },
+      "today_amount": {
+        "name": "Heute getrunken"
+      },
+      "next_breast": {
+        "name": "Nächste Seite",
+        "state": {
+          "left": "Links",
+          "right": "Rechts"
+        }
+      }
+    },
+    "select": {
+      "volume": {
+        "name": "Menge"
+      },
+      "mode": {
+        "name": "Modus",
+        "state": {
+          "express": "Express",
+          "precise": "Präzise"
+        }
+      }
+    },
+    "switch": {
+      "fridge": {
+        "name": "Aus dem Kühlschrank"
+      }
+    },
+    "button": {
+      "start": {
+        "name": "Fläschchen wärmen"
+      },
+      "stop": {
+        "name": "Stoppen"
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "express": "Express",
+        "precise": "Präzise"
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "BottlePilot ist nicht eingerichtet."
+    },
+    "plug_unavailable": {
+      "message": "Die Steckdose ist nicht erreichbar."
+    },
+    "feeding_not_found": {
+      "message": "Eintrag nicht gefunden."
+    },
+    "invalid_time": {
+      "message": "Ungültige Uhrzeit."
+    }
+  },
+  "services": {
+    "start": {
+      "name": "Fläschchen wärmen",
+      "description": "Startet das Wärmen mit den angegebenen oder zuletzt genutzten Einstellungen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Wärmer",
+          "description": "Nur bei mehreren Wärmern nötig."
+        },
+        "volume": {
+          "name": "Menge",
+          "description": "ml in der Flasche."
+        },
+        "mode": {
+          "name": "Modus",
+          "description": "Express / Präzise"
+        },
+        "fridge": {
+          "name": "Aus dem Kühlschrank",
+          "description": "Das Fläschchen startet kalt."
+        }
+      }
+    },
+    "stop": {
+      "name": "Stoppen",
+      "description": "Beendet das Wärmen und schaltet die Steckdose aus.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Wärmer",
+          "description": "Nur bei mehreren Wärmern nötig."
+        }
+      }
+    },
+    "set_preferences": {
+      "name": "Einstellungen setzen",
+      "description": "Menge, Modus und Kühlschrank für den nächsten Lauf.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Wärmer",
+          "description": "Nur bei mehreren Wärmern nötig."
+        },
+        "volume": {
+          "name": "Menge",
+          "description": "ml in der Flasche."
+        },
+        "mode": {
+          "name": "Modus",
+          "description": "Express / Präzise"
+        },
+        "fridge": {
+          "name": "Aus dem Kühlschrank",
+          "description": "Das Fläschchen startet kalt."
+        }
+      }
+    },
+    "log_feeding": {
+      "name": "Mahlzeit eintragen",
+      "description": "Trägt eine Mahlzeit ins Protokoll ein.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Wärmer",
+          "description": "Nur bei mehreren Wärmern nötig."
+        },
+        "time": {
+          "name": "Uhrzeit",
+          "description": "ISO-Zeit; Standard jetzt."
+        },
+        "breasts": {
+          "name": "Brust",
+          "description": "L, R, LR oder RL in der Reihenfolge; leer = nur Flasche."
+        },
+        "ml": {
+          "name": "Flasche",
+          "description": "Getrunkene Menge in ml."
+        }
+      }
+    },
+    "update_feeding": {
+      "name": "Mahlzeit ändern",
+      "description": "Ändert einen Eintrag im Protokoll.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Wärmer",
+          "description": "Nur bei mehreren Wärmern nötig."
+        },
+        "id": {
+          "name": "ID",
+          "description": "ID des Eintrags."
+        },
+        "time": {
+          "name": "Uhrzeit",
+          "description": "ISO-Zeit; Standard jetzt."
+        },
+        "breasts": {
+          "name": "Brust",
+          "description": "L, R, LR oder RL in der Reihenfolge; leer = nur Flasche."
+        },
+        "ml": {
+          "name": "Flasche",
+          "description": "Getrunkene Menge in ml."
+        }
+      }
+    },
+    "delete_feeding": {
+      "name": "Mahlzeit löschen",
+      "description": "Löscht einen Eintrag aus dem Protokoll.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Wärmer",
+          "description": "Nur bei mehreren Wärmern nötig."
+        },
+        "id": {
+          "name": "ID",
+          "description": "ID des Eintrags."
+        }
+      }
+    }
+  }
+}

@@ -63,8 +63,6 @@ const ICONS = {
 const VIEWS = ["warmer", "log", "stats"];
 const ROW_H = 44;
 const MIN_STEP = 5; // minute resolution of the time wheel
-const NIGHT_FROM = 20; // night mode from 20:00 …
-const NIGHT_UNTIL = 7; // … until 07:00
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pad = (n) => String(n).padStart(2, "0");
@@ -205,8 +203,7 @@ class BottlePilotView extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    const dark = !!hass?.themes?.darkMode;
-    this.toggleAttribute("dark", dark);
+    this._updateNight();
     if (first) this._subscribe();
     if (this._menu) { this._menu.hass = hass; }
   }
@@ -223,14 +220,11 @@ class BottlePilotView extends HTMLElement {
 
   connectedCallback() {
     this._updateNight();
-    if (!this._nightTimer) this._nightTimer = setInterval(() => this._updateNight(), 60000);
     if (this._hass && !this._unsub && !this._subscribing) this._subscribe();
     this._render();
   }
 
   disconnectedCallback() {
-    clearInterval(this._nightTimer);
-    this._nightTimer = null;
     if (this._unsub) { this._unsub.then((u) => u()).catch(() => {}); this._unsub = null; }
   }
 
@@ -364,10 +358,12 @@ class BottlePilotView extends HTMLElement {
     } catch (_e) { return set; }
   }
 
-  // Night mode: warm, dimmed colours in the evening and at night.
+  // Night mode follows the dark mode of Home Assistant, which in turn follows the phone
+  // (iOS "Automatic" switches at sunset and sunrise): warm, dimmed colours.
   _updateNight() {
-    const h = new Date().getHours();
-    this.toggleAttribute("night", h >= NIGHT_FROM || h < NIGHT_UNTIL);
+    const dark = this._hass?.themes?.darkMode ?? window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+    this.toggleAttribute("dark", !!dark);
+    this.toggleAttribute("night", !!dark);
   }
 
   _fmtTime(iso) { return iso ? hm(new Date(iso)) : "–"; }

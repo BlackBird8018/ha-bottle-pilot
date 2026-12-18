@@ -16,7 +16,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfTemperature, UnitOfVolume
+from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -88,6 +88,19 @@ SENSORS: tuple[BottleSensorDescription, ...] = (
         options=["left", "right"],
         nursing_only=True,
         value=lambda d: {"L": "left", "R": "right"}.get(d["stats"].get("next_breast") or ""),
+    ),
+    BottleSensorDescription(
+        key="learned_runs",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value=lambda d: d["learning"]["runs"],
+        attrs=lambda d: {
+            "bath_probe": d["learning"]["probes"]["bath"],
+            "room_probe": d["learning"]["probes"]["room"],
+            "power_offset_w": d["learning"]["p_a"],
+            "bath_heat_capacity_j_k": d["learning"]["c_bath"],
+            "room_loss_w_k": d["learning"]["loss"],
+        },
     ),
 )
 

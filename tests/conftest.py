@@ -3,8 +3,10 @@
 
 """Load the pure modules without importing Home Assistant."""
 
+import importlib
 import importlib.util
 import sys
+import types
 from pathlib import Path
 
 PKG = Path(__file__).parent.parent / "custom_components" / "bottle_pilot"
@@ -21,3 +23,11 @@ def _load(name: str):
 model = _load("model")
 feeding = _load("feeding")
 texts = _load("texts")
+
+
+# modules with relative imports: a bare package around the folder, without
+# running its __init__ (which needs Home Assistant)
+_pure = types.ModuleType("bp_pure")
+_pure.__path__ = [str(PKG)]
+sys.modules["bp_pure"] = _pure
+learning = importlib.import_module("bp_pure.learning")

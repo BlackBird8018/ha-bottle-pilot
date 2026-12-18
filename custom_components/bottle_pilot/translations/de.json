@@ -43,7 +43,8 @@
           "hold_minutes": "Laut NUK-Anleitung höchstens 20 Minuten.",
           "express_peak": "Express heizt, bis das Fläschchen diese Temperatur erreichen würde, wenn es drin bleibt. Bei 37 °C kommt der Push zum Herausnehmen.",
           "knob_cutoff": "Startwert für die Wasserbad-Temperatur, bei der der NUK selbst abschaltet (Knopf auf \"Babyflasche\": etwa 49 °C). BottlePilot lernt den echten Wert bei jedem Lauf aus der Leistungsmessung.",
-          "bath_temperature_entity": "Nicht nötig. Nur zur Kalibrierung oder für den genaueren Plus-Betrieb."
+          "bath_temperature_entity": "Nicht nötig. Damit lernt BottlePilot nach jedem Lauf, wie viel Wasser im Bad ist und wie das Heizelement misst. Das macht auch spätere Läufe ohne Fühler genauer.",
+          "room_temperature_entity": "Nicht nötig. Dient für den Wärmeverlust und als Starttemperatur der Flasche; zusammen mit dem Bad-Thermometer wird auch der Wärmeverlust gelernt."
         }
       }
     }
@@ -87,6 +88,9 @@
           "left": "Links",
           "right": "Rechts"
         }
+      },
+      "learned_runs": {
+        "name": "Gelernte Läufe"
       }
     },
     "select": {
@@ -112,6 +116,9 @@
       },
       "stop": {
         "name": "Stoppen"
+      },
+      "reset_learning": {
+        "name": "Gelerntes zurücksetzen"
       }
     }
   },

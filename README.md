@@ -33,6 +33,24 @@ Only the plug is needed during operation – no thermometer in the bottle or the
   as three heat stores. BottlePilot switches the plug off as soon as the heat already in
   the bath is enough to bring the bottle to the target – so it does not overshoot.
 
+### Optional thermometers
+
+Two thermometers can be added in the options; without them everything runs on the plug
+alone.
+
+- **Bath thermometer** (a probe in the NUK's water bath): replaces the estimated bath
+  temperature during the run. After every run BottlePilot compares its model with the
+  probe and learns how much water is in the bath and the exact power line of your
+  heater. This also makes later runs without the probe more accurate.
+- **Room thermometer**: the room temperature for the heat loss and as the start
+  temperature of the bottle. Together with the bath thermometer the heat loss is learned
+  as well.
+
+Learning is careful: a run only counts if it heated long enough and the model fits it
+well, values stay within bounds and one run moves them only part of the way. The
+diagnostic sensor *Learned runs* shows the learned values, the button *Reset learned
+values* goes back to the defaults.
+
 ## Modes
 
 | Mode | What happens |

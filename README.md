@@ -7,132 +7,157 @@ SPDX-License-Identifier: Apache-2.0
 
 # BottlePilot – warm the baby bottle from bed with Home Assistant
 
-BottlePilot turns a simple water-bath bottle warmer (developed with the NUK Thermo 3in1)
-on a smart plug with power metering into a bottle warmer that knows when the bottle is
-ready. It also keeps a simple feeding log and predicts the next feeding.
+It's 3 a.m., the baby is waking up, and the bottle should be ready by the time you are
+downstairs. With BottlePilot you tap *Warm* on your phone while you're still in bed. Your
+bottle warmer starts, and you get a push as soon as the bottle has the right temperature.
+It doesn't overshoot, and it doesn't get scalding hot because the warmer kept heating.
 
-> **Status: 0.1 – first version.** The control uses the measurements from the first
-> reference runs (90 ml). Calibration runs with 30/60/120 ml and fridge-cold bottles
-> follow; until then the temperature estimate can be off by a degree or two.
-> Always check the temperature before feeding.
+All you need is a simple water-bath bottle warmer (developed with the NUK Thermo 3in1) on
+a smart plug that measures power. BottlePilot also keeps a simple feeding log and tells
+you roughly when the next feeding is due.
+
+> **Status: 0.1.** The temperature model is calibrated with 60, 90 and 120 ml.
+> Runs with 30 ml and fridge-cold bottles are still being measured, so the estimate can
+> be off by a degree there. **Always check the temperature on your wrist before feeding.**
 
 **Languages:** Deutsch · English (follows the language set in Home Assistant)
 
-## How it works
+## What you get
 
-Only the plug is needed during operation – no thermometer in the bottle or the bath:
+### Warm the bottle
 
-- **The heating element is the thermometer.** While it heats, its power falls with the
-  bath temperature (about P = 130 W − 0.47 W/K × T). BottlePilot reads the bath
-  temperature from the plug's power.
-- **The NUK cut-off is a reference point.** When the warmer's own thermostat switches
-  off although the plug is on, the last power reading tells the bath temperature at
-  that moment. The knob has no scale and the same mark can mean 49 °C or 63 °C, so
-  BottlePilot learns the cut-off in every run and uses it for the next one.
-- **An energy balance does the rest.** Heater plate, water bath and bottle are modelled
-  as three heat stores. BottlePilot switches the plug off as soon as the heat already in
-  the bath is enough to bring the bottle to the target – so it does not overshoot.
+- **One tap to start.** BottlePilot remembers your last amount and mode. *Adjust* lets
+  you change the amount (30/60/90/120 ml, configurable), the mode and whether the bottle
+  comes from the fridge.
+- **Two modes:**
 
-### Optional thermometers
+  | Mode | For when … | What happens |
+  |---|---|---|
+  | **Precise** | you're not in a hurry | Brings the bottle to 37–38 °C without overshooting, pushes *Bottle is ready* and keeps it warm for up to 20 minutes. |
+  | **Express** | the baby is already crying | Heats as fast as possible, pushes *Take the bottle out* at 37 °C and warns you if it gets too warm. |
 
-Two thermometers can be added in the options; without them everything runs on the plug
-alone.
+- **You always see where it stands:** a progress ring, the estimated bottle temperature
+  and when it will be ready.
+- **Already switched the plug on by hand?** BottlePilot notices it and takes over the run
+  with your current settings.
+- By default you warm **water** for formula powder. Milk works the same way.
 
-- **Bath thermometer** (a probe in the NUK's water bath): replaces the estimated bath
-  temperature during the run. After every run BottlePilot compares its model with the
-  probe and learns how much water is in the bath and the exact power line of your
-  heater. This also makes later runs without the probe more accurate.
-- **Room thermometer**: the room temperature for the heat loss and as the start
-  temperature of the bottle. Together with the bath thermometer the heat loss is learned
-  as well.
+### Log feedings
 
-Learning is careful: a run only counts if it heated long enough and the model fits it
-well, values stay within bounds and one run moves them only part of the way. The
-diagnostic sensor *Learned runs* shows the learned values, the button *Reset learned
-values* goes back to the defaults.
-
-## Modes
-
-| Mode | What happens |
-|---|---|
-| **Express** | Heats as fast as possible. Push "Take the bottle out" at 37 °C, warning if it gets too warm. |
-| **Precise** | Brings the bottle to 37–38 °C without overshooting, pushes "Bottle is ready" and keeps it warm (max. 20 min). |
-
-The default is to warm **water** for formula powder. Milk works the same way.
-
-## Feeding log and statistics
-
-- New feeding with one button: time wheel (for logging afterwards), left/right in the
-  order nursed, bottle amount.
+- **New feeding** opens a small sheet: the time (with *Now*, *15* or *30 min ago*),
+  the breast(s) in the order nursed, and the bottle amount.
+- **No typing after warming:** when you take the bottle out, BottlePilot offers the
+  feeding for the log, already filled in with the time and the amount. One tap saves it.
 - Tap an entry to edit it, swipe left to delete it.
-- Next-feeding window from your own rhythm (day and night separately) and the side to
-  start with next time.
-- Nursing can be switched off completely in the options – then there are no breast
-  buttons and no side suggestion, bottle only.
+- Don't breastfeed? Switch nursing off in the options. The breast buttons and the side
+  suggestion then disappear.
 
-## Safety
+### See your rhythm
 
-- The NUK manual says not to run the warmer from a timer or remote socket unattended and
-  to keep warm for at most 20 minutes. BottlePilot limits keeping warm to 20 minutes,
-  stops on unusually long heating and switches the plug off after a Home Assistant
-  restart during warming. **You remain responsible for the bottle: always check the
-  temperature on your wrist before feeding.**
-- Set the plug's *power-on behaviour* to **off**, so it does not switch on by itself
-  after a power cut.
-- Always fill the warmer with water before starting.
+- **Today at a glance:** amount and number of feedings, compared with yesterday at the
+  same time of day, and the average gap between feedings.
+- **When is the next feeding?** A time window based on your own rhythm, with day and
+  night counted separately, and an optional reminder before it.
+- **Which side next?** If you nurse, BottlePilot suggests the side to start with.
+- The amount per day over the last 7 days.
+
+### Looks at home on phone, iPad and Mac
+
+Clean, in the style of Apple's apps, with a dimmed warm night look that follows the dark
+mode of your phone or Home Assistant. Tabs on the phone, three columns on a larger screen.
+
+## What you need
+
+- A water-bath bottle warmer. BottlePilot was developed with the **NUK Thermo 3in1**.
+  Leave its knob on *Babyflasche*.
+- A **smart plug with power metering**, set to report power as often as possible
+  (every 5–10 s).
+- **Optional:** a thermometer in the warmer's water bath and/or a room thermometer.
+  You don't need them, but they make BottlePilot more accurate (see below).
 
 ## Installation
 
-### Marketplace / HACS
+### HACS
 
 1. Open HACS → ⋮ → *Custom repositories*
 2. Add `https://github.com/BlackBird8018/ha-bottle-pilot` as type **Integration**
 3. Download **BottlePilot** and restart Home Assistant
 4. *Settings → Devices & services → Add integration* → **BottlePilot**
+5. Pick your plug and its power sensor, and choose whether you want to log nursing.
 
 ### Manual
 
 Copy `custom_components/bottle_pilot` to `<config>/custom_components/` and restart.
 
-## Configuration
+### Updates
 
-| Field | Required | Purpose |
-|---|---|---|
-| Plug | yes | The smart plug of the warmer |
-| Power | yes | Power sensor of that plug (report interval as short as possible, ~5–10 s) |
-| Log nursing | – | Off = bottle only |
+Update in HACS, then **restart Home Assistant**. Every integration with its own code
+needs this, because Home Assistant only loads that code at startup. If the app still
+looks the same afterwards, close the Companion app completely once or reload the browser.
 
-Under *Configure*: amounts (default 30, 60, 90, 120 ml), push targets (Companion app),
-reminder before the next feeding, target temperature, keep-warm time, room and fridge
-temperature, knob cut-off temperature, optional bath and room thermometers.
+## Using it
 
-## Interface
-
-- **Sidebar:** *BottlePilot* appears in the sidebar – tabs on the phone, three columns on
-  iPad and Mac.
-- **Dashboard card:** *Edit → Add card → BottlePilot*.
+- **Sidebar:** *BottlePilot* appears in the Home Assistant sidebar.
+- **Dashboard:** *Edit → Add card → BottlePilot*. Each screen is also available as its
+  own card (*BottlePilot Wärmer*, *Protokoll*, *Statistik*).
 
 ```yaml
 type: custom:bottle-pilot-card
 view: all   # all | warmer | log | stats
 ```
 
-- **Single cards:** each screen is also its own ready-made card in the card picker
-  (*BottlePilot Wärmer*, *BottlePilot Protokoll*, *BottlePilot Statistik*). They share the
-  code of the full card, so every update reaches them too.
+- **Notifications:** choose your phones under *Configure*. The pushes have buttons such
+  as *Taken out* and *Log*, so you don't have to open the app.
 
-```yaml
-type: custom:bottle-pilot-stats-card   # or bottle-pilot-warmer-card, bottle-pilot-log-card
-```
+Everything else is under *Settings → Devices & services → BottlePilot → Configure*:
+amounts, notification targets, reminder before the next feeding, target temperature,
+keep-warm time, room and fridge temperature, and the optional thermometers.
 
-## Actions
+## Getting more accurate: optional thermometers
 
+Without extra sensors BottlePilot works with the plug alone. If you have thermometers
+anyway, add them under *Configure*:
+
+- **Bath thermometer** (a probe in the warmer's water bath): BottlePilot sees the real
+  bath temperature during the run. After every run it also learns how much water is in
+  your warmer and how your heater behaves. This makes later runs more accurate, even
+  when the probe is no longer in.
+- **Room thermometer:** BottlePilot then knows how warm the bottle is at the start and how
+  much heat gets lost. Together with the bath thermometer this is learned too.
+
+BottlePilot only learns from runs that went normally, and it adjusts in small steps.
+The sensor *Learned runs* on the device page shows how many runs it has learned from.
+If you change your setup (another warmer, another bath probe), press *Reset learned
+values*.
+
+## Safety
+
+- The NUK manual says not to run the warmer unattended from a timer or remote socket and
+  to keep it warm for at most 20 minutes. BottlePilot limits keeping warm to 20 minutes,
+  stops if heating takes unusually long, and switches the plug off if Home Assistant
+  restarts during warming. **You remain responsible for the bottle: always check the
+  temperature on your wrist before feeding.**
+- Set the plug's *power-on behaviour* to **off**, so it doesn't switch on by itself after
+  a power cut.
+- Always fill the warmer with water before starting.
+
+## Automations
+
+Entities for the status, the bottle temperature, the ready time, the next feeding and
+today's amount are available for your own automations, as well as these actions:
 `bottle_pilot.start`, `bottle_pilot.stop`, `bottle_pilot.set_preferences`,
 `bottle_pilot.log_feeding`, `bottle_pilot.update_feeding`, `bottle_pilot.delete_feeding`,
 `bottle_pilot.dismiss_suggestion`.
 
-When you end a run yourself (plug off by hand, *Taken out* in the app or the notification),
-BottlePilot offers the feeding for the log, prefilled with the time and the warmed amount.
+## How it works (for the curious)
+
+The warmer's heating element is the thermometer: while it heats, its power falls with the
+bath temperature, so the plug's power reading tells BottlePilot how warm the bath is. When
+the warmer's own thermostat cuts out, that moment serves as a reference point, which is
+learned again in every run because the knob has no scale. An energy balance of heater
+plate, water bath and bottle then predicts the bottle temperature. BottlePilot switches
+the plug off as soon as the heat already in the bath is enough to bring the bottle to the
+target.
 
 ## License
 

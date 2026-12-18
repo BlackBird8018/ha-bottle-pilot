@@ -42,7 +42,7 @@
           "nursing": "Aus: keine Brust-Knöpfe und keine Links/Rechts-Empfehlung, nur Flasche.",
           "hold_minutes": "Laut NUK-Anleitung höchstens 20 Minuten.",
           "express_peak": "Express heizt, bis das Fläschchen diese Temperatur erreichen würde, wenn es drin bleibt. Bei 37 °C kommt der Push zum Herausnehmen.",
-          "knob_cutoff": "Wasserbad-Temperatur, bei der der NUK selbst abschaltet (Knopf auf \"Babyflasche\": etwa 49 °C). Dient als Referenzpunkt.",
+          "knob_cutoff": "Startwert für die Wasserbad-Temperatur, bei der der NUK selbst abschaltet (Knopf auf \"Babyflasche\": etwa 49 °C). BottlePilot lernt den echten Wert bei jedem Lauf aus der Leistungsmessung.",
           "bath_temperature_entity": "Nicht nötig. Nur zur Kalibrierung oder für den genaueren Plus-Betrieb."
         }
       }

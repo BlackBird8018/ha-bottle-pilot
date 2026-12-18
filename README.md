@@ -26,7 +26,9 @@ Only the plug is needed during operation – no thermometer in the bottle or the
   bath temperature (about P = 130 W − 0.47 W/K × T). BottlePilot reads the bath
   temperature from the plug's power.
 - **The NUK cut-off is a reference point.** When the warmer's own thermostat switches
-  off although the plug is on, the bath is at the known cut-off temperature of the knob.
+  off although the plug is on, the last power reading tells the bath temperature at
+  that moment. The knob has no scale and the same mark can mean 49 °C or 63 °C, so
+  BottlePilot learns the cut-off in every run and uses it for the next one.
 - **An energy balance does the rest.** Heater plate, water bath and bottle are modelled
   as three heat stores. BottlePilot switches the plug off as soon as the heat already in
   the bath is enough to bring the bottle to the target – so it does not overshoot.

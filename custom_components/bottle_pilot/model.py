@@ -96,7 +96,7 @@ class RunConfig:
     express_ready: float = 37.0
     express_peak: float = 45.0  # express: bottle would end up here if left in
     overheat: float = 40.0
-    hold_s: float = 20 * 60
+    hold_s: float = 40 * 60
     knob_cutoff: float = 49.0  # first guess; replaced by the learned value
     max_heat_s: float = 15 * 60
     max_bath: float = 70.0

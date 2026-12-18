@@ -8,13 +8,16 @@ plug's power reading is needed:
 
 * the heating element doubles as a thermometer: while it heats, its power
   falls with the bath temperature (P = a - b * T_bath);
-* when the NUK's own thermostat cuts out although the plug is on, the bath is
-  at the known cut-off temperature of the knob setting;
+* when the NUK's own thermostat cuts out although the plug is on, the last
+  power reading before the cut-off tells the bath temperature at that moment.
+  The knob position is not reproducible (the same mark gave 49 and 63 °C), so
+  the cut-off point is learned in every run instead of being configured;
 * in between, an energy balance carries the estimate.
 
-The default parameters come from the reference measurements of December 2026
-(90 ml, knob on "Babyflasche"). They are preliminary until the calibration
-runs with 30/60/120 ml and fridge-cold bottles are done.
+The default parameters are a joint fit of the calibration runs of December
+2026 with water and a probe in the bottle (60, 90 and 120 ml). Peak and time to
+37 °C of all three runs are met within 0.5 K and 20 s. Runs with 30 ml and
+fridge-cold bottles are still missing.
 """
 
 from __future__ import annotations
@@ -50,14 +53,15 @@ class Event(StrEnum):
 
 @dataclass(frozen=True)
 class ThermalParams:
-    """Physical parameters (preliminary, from the 90 ml reference run)."""
+    """Physical parameters (fit of the 60/90/120 ml calibration runs)."""
 
-    c_bath: float = 1000.0  # J/K, about 240 g of water
+    c_bath: float = 890.0  # J/K, about 210 g of water
     bottle_c_base: float = 60.0  # J/K, bottle and teat ring
-    ua_90ml: float = 1.15  # W/K bath -> bottle at 90 ml (tau ~ 380 s)
-    loss: float = 0.1  # W/K bath -> room
-    plate_j: float = 1500.0  # J stored in the plate while heating (after-heat)
-    plate_tau: float = 40.0  # s
+    ua_90ml: float = 1.02  # W/K bath -> bottle at 90 ml
+    ua_exponent: float = 0.2  # UA ~ ml^x: the bottle sits deep in the bath anyway
+    loss: float = 0.3  # W/K bath -> room
+    plate_j: float = 6600.0  # J stored in heater and plate while heating (after-heat)
+    plate_tau: float = 30.0  # s
     p_a: float = 130.1  # W, P = a - b * T_bath while heating
     p_b: float = 0.474  # W/K
     p_valid_after: float = 40.0  # s after switching on (inrush)
@@ -69,8 +73,8 @@ class ThermalParams:
         return WATER_J_PER_ML_K * ml + self.bottle_c_base
 
     def ua(self, ml: float) -> float:
-        # contact area grows with the fill height; scaled from the 90 ml run
-        return self.ua_90ml * (max(ml, 10.0) / 90.0) ** (2.0 / 3.0)
+        # contact area grows only a little with the fill height
+        return self.ua_90ml * (max(ml, 10.0) / 90.0) ** self.ua_exponent
 
     def bath_from_power(self, power: float) -> float:
         return (self.p_a - power) / self.p_b
@@ -93,7 +97,7 @@ class RunConfig:
     express_peak: float = 45.0  # express: bottle would end up here if left in
     overheat: float = 40.0
     hold_s: float = 20 * 60
-    knob_cutoff: float = 49.0
+    knob_cutoff: float = 49.0  # first guess; replaced by the learned value
     max_heat_s: float = 15 * 60
     max_bath: float = 70.0
     pulse_s: float = 20.0
@@ -115,6 +119,8 @@ class WarmRun:
     on_since: float | None = None
     low_power_since: float | None = None
     nuk_cut: bool = False
+    last_heat_power: float | None = None
+    learned_cutoff: float | None = None  # bath temperature at the NUK cut-off
     cut_at: float | None = None
     ready_at: float | None = None
     last_pulse: float | None = None
@@ -178,13 +184,20 @@ class WarmRun:
             if sim.bottle >= sim.ready_temperature:
                 return i * step
             heater = 0.0
-            if sim.phase == Phase.HEATING and sim.bath < sim.cfg.knob_cutoff:
+            if sim.phase == Phase.HEATING and sim.bath < sim.cutoff:
                 heater = sim.params.power_at(sim.bath)
             sim._physics(step, heater)
             sim.t += step
             if sim.phase == Phase.HEATING and i % 6 == 5 and sim._should_cut():
                 sim.phase = Phase.EQUALIZING
         return None
+
+    @property
+    def cutoff(self) -> float:
+        """Bath temperature at which the NUK thermostat cuts out."""
+        if self.learned_cutoff is not None:
+            return self.learned_cutoff
+        return self.cfg.knob_cutoff
 
     @property
     def ready_temperature(self) -> float:
@@ -237,14 +250,18 @@ class WarmRun:
                 measured = p.bath_from_power(power)
                 k = min(1.0, p.p_gain * dt)
                 self.bath += k * (measured - self.bath)
+                self.last_heat_power = power
                 self.low_power_since = None
             elif power < p.nuk_off_w and heating_for >= p.p_valid_after:
                 if self.low_power_since is None:
                     self.low_power_since = self.t
                 elif self.t - self.low_power_since >= p.nuk_off_after and not self.nuk_cut:
-                    # NUK thermostat cut out: bath is at the knob's cut-off point
+                    # NUK thermostat cut out: the last power reading tells
+                    # the bath temperature at the cut-off point
                     self.nuk_cut = True
-                    self.bath = max(self.bath, cfg.knob_cutoff)
+                    if self.last_heat_power is not None:
+                        self.learned_cutoff = p.bath_from_power(self.last_heat_power)
+                    self.bath = max(self.bath, self.cutoff)
 
         if self.phase == Phase.HEATING:
             if self._should_cut() or self.nuk_cut:

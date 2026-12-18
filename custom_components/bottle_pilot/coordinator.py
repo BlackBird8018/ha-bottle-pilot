@@ -115,6 +115,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.volume: int = 90
         self.mode: Mode = Mode.PRECISE
         self.fridge: bool = False
+        # bath temperature at the NUK cut-off, learned from the power reading
+        self.learned_cutoff: float | None = None
         self.run: WarmRun | None = None
         self.last_phase: Phase = Phase.IDLE
         self._run_started: datetime | None = None
@@ -166,6 +168,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except ValueError:
             self.mode = Mode.PRECISE
         self.fridge = bool(prefs.get("fridge", False))
+        cutoff = prefs.get("cutoff")
+        self.learned_cutoff = float(cutoff) if isinstance(cutoff, (int, float)) else None
         if self.volume not in self.volumes:
             self.volume = self.volumes[min(2, len(self.volumes) - 1)]
         if stored.get("running"):
@@ -177,7 +181,12 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _dump(self) -> dict[str, Any]:
         return {
             "feedings": [f.as_dict() for f in sorted(self.feedings, key=lambda f: f.time)],
-            "prefs": {"volume": self.volume, "mode": self.mode.value, "fridge": self.fridge},
+            "prefs": {
+                "volume": self.volume,
+                "mode": self.mode.value,
+                "fridge": self.fridge,
+                "cutoff": self.learned_cutoff,
+            },
             "running": self.run is not None,
         }
 
@@ -250,7 +259,11 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             target=float(conf.get(CONF_TARGET, DEFAULT_TARGET)),
             express_peak=float(conf.get(CONF_EXPRESS_PEAK, DEFAULT_EXPRESS_PEAK)),
             hold_s=hold * 60.0,
-            knob_cutoff=float(conf.get(CONF_KNOB_CUTOFF, DEFAULT_KNOB_CUTOFF)),
+            knob_cutoff=(
+                self.learned_cutoff
+                if self.learned_cutoff is not None
+                else float(conf.get(CONF_KNOB_CUTOFF, DEFAULT_KNOB_CUTOFF))
+            ),
         )
 
     def _begin(self, started: datetime) -> None:
@@ -353,6 +366,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         """End the run. Ended by the user after warming: offer the feeding for the log."""
         run = self.run
+        if run is not None and run.learned_cutoff is not None:
+            self.learned_cutoff = round(run.learned_cutoff, 1)
         if by_user and run is not None and (
             run.phase in (Phase.EQUALIZING, Phase.READY, Phase.HOLDING)
             or run.progress >= SUGGEST_MIN_PROGRESS

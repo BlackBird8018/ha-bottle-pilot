@@ -24,7 +24,7 @@ const I18N = {
     no_prediction: "Prediction after a few entries", left: "left", right: "right",
     new_meal: "New feeding", today: "Today", yesterday: "Yesterday", hint_rows: "Tap to edit, swipe left to delete.",
     empty_log: "No entries yet.", cancel: "Cancel", save: "Save", delete: "Delete", delete_entry: "Delete entry",
-    entry: "Entry {t}", nursed_hint: "Nursed – tap in order", only_bottle: "Not nursed, bottle only",
+    now: "Now", ago: "{n} min ago", entry: "Entry {t}", nursed_hint: "Nursed – tap in order", only_bottle: "Not nursed, bottle only",
     first: "{a} first", first_then: "{a} first, then {b}", bottle_ml: "Bottle",
     feedings: "Feedings", gap: "Gap", avg7: "avg. 7 days", vs_yesterday: "{d} ml vs. yesterday", nursed_n: "{n} nursed",
     per_day: "Amount per day", last7: "last 7 days", gaps_text: "Nights about {n} apart, days about {d}.",
@@ -45,7 +45,7 @@ const I18N = {
     no_prediction: "Vorhersage nach ein paar Einträgen", left: "links", right: "rechts",
     new_meal: "Neue Mahlzeit", today: "Heute", yesterday: "Gestern", hint_rows: "Antippen zum Bearbeiten, nach links wischen zum Löschen.",
     empty_log: "Noch keine Einträge.", cancel: "Abbrechen", save: "Sichern", delete: "Löschen", delete_entry: "Eintrag löschen",
-    entry: "Eintrag {t}", nursed_hint: "Gestillt – in der Reihenfolge antippen", only_bottle: "Nicht gestillt, nur Flasche",
+    now: "Jetzt", ago: "vor {n} Min.", entry: "Eintrag {t}", nursed_hint: "Gestillt – in der Reihenfolge antippen", only_bottle: "Nicht gestillt, nur Flasche",
     first: "{a} zuerst", first_then: "{a} zuerst, dann {b}", bottle_ml: "Flasche",
     feedings: "Mahlzeiten", gap: "Abstand", avg7: "Ø 7 Tage", vs_yesterday: "{d} ml zu gestern", nursed_n: "davon {n} gestillt",
     per_day: "Menge pro Tag", last7: "letzte 7 Tage", gaps_text: "Nachts liegen die Abstände bei Ø {n}, tagsüber bei Ø {d}.",
@@ -565,6 +565,8 @@ class BottlePilotView extends HTMLElement {
         <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
           <div class="grab"></div>
           <div class="bar-top"><button data-a="cancel">${this._t("cancel")}</button><b>${esc(title)}</b><button data-a="save" style="font-weight:600">${this._t("save")}</button></div>
+          <div class="seg" style="grid-template-columns:repeat(3,1fr)">${[0, 15, 30].map((n) =>
+            `<button data-a="quick" data-v="${n}">${n ? this._t("ago", { n }) : this._t("now")}</button>`).join("")}</div>
           <div class="wheel"><div class="sel"></div>${col("h", 24)}<span class="colon">:</span>${col("m", 60 / MIN_STEP, MIN_STEP)}</div>
           ${this._data.nursing ? `
           <div class="card" style="align-items:center;gap:10px">
@@ -633,6 +635,13 @@ class BottlePilotView extends HTMLElement {
       case "cancel": this._closeSheet(); break;
       case "pick": el.parentElement.scrollTo({ top: Number(v) * ROW_H, behavior: "smooth" }); break;
       case "save": this._saveSheet(); break;
+      case "quick": {
+        const step = MIN_STEP * 60000;
+        const t = new Date(Math.round((Date.now() - Number(v) * 60000) / step) * step);
+        Object.assign(this._sheet, { base: t, h: t.getHours(), mi: t.getMinutes() / MIN_STEP, mi0: -1 });
+        this._renderSheet(true);
+        break;
+      }
       case "delete-sheet": { const sid = this._sheet.id; this._closeSheet(); this._call("delete_feeding", { id: sid }); break; }
       case "breast": {
         const o = this._sheet.order;

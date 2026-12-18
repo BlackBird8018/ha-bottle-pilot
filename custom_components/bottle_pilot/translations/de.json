@@ -253,6 +253,16 @@
           "description": "ID des Eintrags."
         }
       }
+    },
+    "dismiss_suggestion": {
+      "name": "Vorschlag verwerfen",
+      "description": "Verwirft die nach dem Herausnehmen zum Eintragen vorgeschlagene Mahlzeit.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Wärmer",
+          "description": "Nur bei mehreren Wärmern nötig."
+        }
+      }
     }
   }
 }

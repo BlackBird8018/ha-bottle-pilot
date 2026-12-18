@@ -21,6 +21,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ACTION_LOG,
     ACTION_START,
     ACTION_STOP,
     CONF_BATH_TEMPERATURE,
@@ -51,6 +52,8 @@ from .const import (
     STORAGE_VERSION,
     MAX_ADOPT_AGE,
     OWN_SWITCH_GRACE,
+    SUGGEST_MIN_PROGRESS,
+    SUGGESTION_TTL,
     TICK,
 )
 from .feeding import Feeding, clean_breasts, predict_next, summary
@@ -119,6 +122,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.manual: bool = False
         # plug readings of the current run, replayed when its settings change
         self._samples: list[tuple[float, float | None, bool, float | None]] = []
+        # feeding offered for the log after the bottle was taken out: (time, ml)
+        self.suggestion: tuple[datetime, int] | None = None
 
     # ---- configuration -------------------------------------------------
     @property
@@ -270,6 +275,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_domain=DOMAIN, translation_key="plug_unavailable"
             )
         self.manual = False
+        self.suggestion = None
         self._begin(dt_util.utcnow())
         await self._async_plug(True)
         await self._async_running()
@@ -298,6 +304,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if elapsed > MAX_ADOPT_AGE.total_seconds():
             return
         self.manual = True
+        self.suggestion = None
         self._begin(since)
         # catch up on the seconds before we noticed, with the power the heater draws
         run = self.run
@@ -329,7 +336,27 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._unsub_tick()
             self._unsub_tick = None
 
-    async def async_stop(self, final_phase: Phase = Phase.IDLE) -> None:
+    async def async_stop(
+        self,
+        final_phase: Phase = Phase.IDLE,
+        *,
+        by_user: bool = False,
+        at: datetime | None = None,
+        notify: bool = False,
+    ) -> None:
+        """End the run. Ended by the user after warming: offer the feeding for the log."""
+        run = self.run
+        if by_user and run is not None and (
+            run.phase in (Phase.EQUALIZING, Phase.READY, Phase.HOLDING)
+            or run.progress >= SUGGEST_MIN_PROGRESS
+        ):
+            self.suggestion = (at or dt_util.utcnow(), int(run.cfg.ml))
+            if notify:
+                local = dt_util.as_local(self.suggestion[0])
+                await self._async_notify(
+                    "suggest_title", "suggest", (ACTION_LOG, "action_log"),
+                    ml=self.suggestion[1], time=local.strftime("%H:%M"),
+                )
         self._stop_ticking()
         self.run = None
         self.manual = False
@@ -359,7 +386,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # switched off by hand while we wanted heat: treat as stop
         if run.want_on and not plug_on and mono - self._last_cmd > EXTERNAL_OFF_AFTER:
-            await self.async_stop()
+            state = self.hass.states.get(self.conf[CONF_SWITCH])
+            await self.async_stop(by_user=True, at=state.last_changed if state else None, notify=True)
             return
 
         bath = _float_state(self.hass, self.conf.get(CONF_BATH_TEMPERATURE))
@@ -470,10 +498,24 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             max(0, int(ml)),
         )
         self.feedings.append(feeding)
+        self.suggestion = None  # logged one way or another
         self._trim()
         await self._async_save()
         self._push()
         return feeding.id
+
+    async def async_accept_suggestion(self) -> None:
+        if (sug := self._suggestion()) is not None:
+            await self.async_log_feeding(sug[0].isoformat(), "", sug[1])
+
+    async def async_dismiss_suggestion(self) -> None:
+        self.suggestion = None
+        self._push()
+
+    def _suggestion(self) -> tuple[datetime, int] | None:
+        if self.suggestion and dt_util.utcnow() - self.suggestion[0] > SUGGESTION_TTL:
+            self.suggestion = None
+        return self.suggestion
 
     def _find(self, feeding_id: str) -> int:
         for i, f in enumerate(self.feedings):
@@ -554,6 +596,9 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "mode": self.mode.value,
             "fridge": self.fridge,
             "warmer": warmer,
+            "suggestion": (
+                {"time": sug[0].isoformat(), "ml": sug[1]} if (sug := self._suggestion()) else None
+            ),
             "log": log,
             "stats": summary(self.feedings, now, tz, self.nursing),
         }

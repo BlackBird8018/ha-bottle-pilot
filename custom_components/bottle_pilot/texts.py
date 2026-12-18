@@ -26,6 +26,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "action_taken_out": "Taken out",
         "action_off": "Switch off",
         "action_start": "Start warming",
+        "suggest_title": "Log feeding?",
+        "suggest": "{ml} ml at {time}.",
+        "action_log": "Log",
     },
     "de": {
         "ready_express_title": "Fläschchen herausnehmen",
@@ -47,6 +50,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "action_taken_out": "Herausgenommen",
         "action_off": "Ausschalten",
         "action_start": "Wärmen starten",
+        "suggest_title": "Mahlzeit eintragen?",
+        "suggest": "{ml} ml um {time}.",
+        "action_log": "Eintragen",
     },
 }
 

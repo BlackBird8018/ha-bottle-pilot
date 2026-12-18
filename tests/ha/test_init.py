@@ -151,3 +151,58 @@ async def test_own_start_is_not_taken_over_twice(hass: HomeAssistant, setup_entr
     await hass.services.async_call(DOMAIN, "start", {"volume": 90}, blocking=True)
     await hass.async_block_till_done()
     assert coordinator.run is not None and not coordinator.manual
+
+
+async def _heat_until(hass, coordinator, phase: str) -> None:
+    now = dt_util.utcnow()
+    for i in range(1, 400):
+        run = coordinator.run
+        if run is None or run.phase.value == phase:
+            return
+        if hass.states.get(PLUG).state == "on":
+            hass.states.async_set(POWER, str(round(run.params.power_at(run.bath), 1)))
+        coordinator._last_mono -= 5
+        async_fire_time_changed(hass, now + timedelta(seconds=5 * i))
+        await hass.async_block_till_done()
+
+
+async def test_taken_out_suggests_feeding(hass: HomeAssistant, setup_entry, plug) -> None:
+    notify = async_mock_service(hass, "notify", "mobile_app_phone")
+    coordinator = setup_entry.runtime_data
+    await hass.services.async_call(DOMAIN, "start", {"volume": 90, "mode": "express"}, blocking=True)
+    await _heat_until(hass, coordinator, "ready")
+    await hass.services.async_call(DOMAIN, "stop", {}, blocking=True)
+    sug = coordinator.snapshot()["suggestion"]
+    assert sug is not None and sug["ml"] == 90
+    assert not any(c.data["title"] == "Log feeding?" for c in notify)  # ended in the app: no push
+
+    # the push action "Log" logs it
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "BOTTLE_PILOT_LOG"})
+    await hass.async_block_till_done()
+    assert coordinator.feedings[-1].ml == 90
+    assert coordinator.snapshot()["suggestion"] is None
+
+
+async def test_plug_off_by_hand_suggests_with_push(hass: HomeAssistant, setup_entry, plug) -> None:
+    notify = async_mock_service(hass, "notify", "mobile_app_phone")
+    coordinator = setup_entry.runtime_data
+    await hass.services.async_call(DOMAIN, "start", {"volume": 60, "mode": "precise"}, blocking=True)
+    coordinator.run.bottle = 36.5  # nearly warm
+    hass.states.async_set(PLUG, "off")
+    coordinator._last_cmd = 0.0
+    coordinator._last_mono -= 5
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
+    await hass.async_block_till_done()
+    assert coordinator.run is None
+    assert coordinator.snapshot()["suggestion"]["ml"] == 60
+    assert notify[-1].data["title"] == "Log feeding?"
+
+    await hass.services.async_call(DOMAIN, "dismiss_suggestion", {}, blocking=True)
+    assert coordinator.snapshot()["suggestion"] is None
+
+
+async def test_cancel_early_suggests_nothing(hass: HomeAssistant, setup_entry, plug) -> None:
+    coordinator = setup_entry.runtime_data
+    await hass.services.async_call(DOMAIN, "start", {"volume": 90}, blocking=True)
+    await hass.services.async_call(DOMAIN, "stop", {}, blocking=True)
+    assert coordinator.snapshot()["suggestion"] is None

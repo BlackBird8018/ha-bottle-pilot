@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "bottle_pilot";
-const VERSION = "0.1.2";
+const VERSION = "0.1.3";
 
 const I18N = {
   en: {
@@ -16,7 +16,7 @@ const I18N = {
     phase_holding: "Keeping warm", phase_done: "Done",
     milk: "Bottle", ready_at: "Ready about {t}", min_left: "about {n} min left", take_out: "Take the bottle out now",
     warm_until: "Warm until {t}", finished: "Finished", from_fridge: "from the fridge", room_temp: "room temperature",
-    bath: "Water bath {t} °C · {p} W", plug_missing: "Plug not reachable", manual: "Switched on by hand at {t}", adjust: "Adjust", adjust_done: "Done", manual_hint: "Set amount and mode below, the time adjusts.",
+    bath: "Water bath {t} °C · {p} W", plug_missing: "Plug not reachable", manual: "Switched on by hand at {t}", adjust: "Adjust", adjust_done: "Done", suggest: "Log feeding?", suggest_log: "Log", suggest_edit: "Adjust", dismiss: "Dismiss", manual_hint: "Set amount and mode below, the time adjusts.",
     amount: "Amount", mode: "Mode", express: "Express", precise: "Precise",
     express_hint: "as fast as possible", precise_hint: "37–38 °C, kept warm",
     fridge: "From the fridge", start: "Warm bottle", stop: "Stop", taken_out: "Taken out",
@@ -37,7 +37,7 @@ const I18N = {
     phase_holding: "Warmhalten", phase_done: "Fertig",
     milk: "Fläschchen", ready_at: "Fertig ca. {t}", min_left: "noch etwa {n} Minuten", take_out: "Jetzt herausnehmen",
     warm_until: "Warm bis {t}", finished: "Fertig", from_fridge: "aus dem Kühlschrank", room_temp: "Raumtemperatur",
-    bath: "Wasserbad {t} °C · {p} W", plug_missing: "Steckdose nicht erreichbar", manual: "Von Hand eingeschaltet um {t}", adjust: "Anpassen", adjust_done: "Fertig", manual_hint: "Menge und Modus unten anpassen, die Zeit rechnet sich neu.",
+    bath: "Wasserbad {t} °C · {p} W", plug_missing: "Steckdose nicht erreichbar", manual: "Von Hand eingeschaltet um {t}", adjust: "Anpassen", adjust_done: "Fertig", suggest: "Mahlzeit eintragen?", suggest_log: "Eintragen", suggest_edit: "Anpassen", dismiss: "Verwerfen", manual_hint: "Menge und Modus unten anpassen, die Zeit rechnet sich neu.",
     amount: "Menge", mode: "Modus", express: "Express", precise: "Präzise",
     express_hint: "so schnell wie möglich", precise_hint: "37–38 °C, warmhalten",
     fridge: "Aus dem Kühlschrank", start: "Fläschchen wärmen", stop: "Stoppen", taken_out: "Herausgenommen",
@@ -107,6 +107,13 @@ h2{margin:0 4px;font-size:22px;font-weight:700}
 .ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ring .v{font-size:30px;font-weight:600;letter-spacing:-.5px}
 .ring .bottle{color:var(--bp-orange-text);opacity:.9}
+.suggest{gap:12px;padding:14px 16px}
+.suggest .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.suggest .alt{border:0;border-radius:10px;height:40px;background:var(--bp-fill);color:var(--bp-blue);font-size:15px;font-weight:600}
+.suggest .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-chip);color:var(--bp-chip-text);display:flex;align-items:center;justify-content:center;flex:none}
+.suggest .go{border:0;border-radius:10px;height:40px;background:var(--bp-orange-text);color:#fff;font-size:15px;font-weight:600;flex:none}
+:host([night]) .suggest .go{color:#F3E6D6}
+.suggest .x{border:0;background:var(--bp-fill);width:28px;height:28px;border-radius:50%;color:var(--bp-sub);font-size:15px;line-height:28px;padding:0;flex:none}
 .link{border:0;background:none;padding:0;color:var(--bp-blue);font-size:15px;font-weight:500;align-self:flex-start}
 .phase{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
 .head{font-size:20px;font-weight:600;line-height:1.2}
@@ -411,7 +418,22 @@ class BottlePilotView extends HTMLElement {
     if (d.nursing && stats.next_breast) nextSub = this._t("next_side", { s: this._t(stats.next_breast === "L" ? "left" : "right") });
     else if (stats.last) nextSub = this._t("last_meal", { ml: stats.last.ml, t: this._fmtTime(stats.last.time) });
     const stopLabel = phase === "ready" || phase === "holding" ? this._t("taken_out") : this._t("stop");
+    const sug = !run ? d.suggestion : null;
     return `
+      ${sug ? `<div class="card suggest" role="group" aria-label="${this._t("suggest")}">
+        <div class="row" style="gap:12px">
+          <div class="ic">${icon("log", 20)}</div>
+          <div style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0">
+            <span style="font-size:15px;font-weight:600">${this._t("suggest")}</span>
+            <span class="sub">${this._fmtTime(sug.time)} · ${sug.ml} ml</span>
+          </div>
+          <button class="x" data-a="sug-x" aria-label="${this._t("dismiss")}">✕</button>
+        </div>
+        <div class="acts">
+          <button class="alt" data-a="sug-edit">${this._t("suggest_edit")}</button>
+          <button class="go" data-a="sug-log">${this._t("suggest_log")}</button>
+        </div>
+      </div>` : ""}
       <div class="card status">
         <div class="ring">
           <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
@@ -661,6 +683,9 @@ class BottlePilotView extends HTMLElement {
       case "mode": this._call("set_preferences", { mode: v }); break;
       case "fridge": this._call("set_preferences", { fridge: !this._data.fridge }); break;
       case "start": this._showSettings = false; this._call("start"); break;
+      case "sug-log": { const g = this._data.suggestion; this._call("log_feeding", { time: g.time, ml: g.ml, breasts: "" }); break; }
+      case "sug-edit": { const g = this._data.suggestion; this._openSheet({ id: null, time: g.time, ml: g.ml, breasts: "" }); break; }
+      case "sug-x": this._call("dismiss_suggestion"); break;
       case "settings": this._showSettings = !this._showSettings; this._render(); break;
       case "stop": this._call("stop"); break;
       case "new": this._swiped = null; this._openSheet(null); break;

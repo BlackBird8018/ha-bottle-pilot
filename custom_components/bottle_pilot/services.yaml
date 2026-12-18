@@ -33,6 +33,13 @@ stop:
         config_entry:
           integration: bottle_pilot
 
+dismiss_suggestion:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: bottle_pilot
+
 set_preferences:
   fields:
     config_entry_id:

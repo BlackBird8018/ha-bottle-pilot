@@ -33,7 +33,7 @@ you roughly when the next feeding is due.
 
   | Mode | For when … | What happens |
   |---|---|---|
-  | **Precise** | you're not in a hurry | Brings the bottle to 37–38 °C without overshooting, pushes *Bottle is ready* and keeps it warm for up to 40 minutes. |
+  | **Precise** | you're not in a hurry | Brings the bottle to 37–38 °C without overshooting, pushes *Bottle is ready* and keeps it warm (40 minutes by default, adjustable up to 60). |
   | **Express** | the baby is already crying | Heats as fast as possible, pushes *Take the bottle out* at 37 °C and warns you if it gets too warm. |
 
 - **You always see where it stands:** a progress ring, the estimated bottle temperature
@@ -133,7 +133,7 @@ values*.
 ## Safety
 
 - The NUK manual says not to run the warmer unattended from a timer or remote socket and
-  to keep it warm for at most 20 minutes. BottlePilot limits keeping warm to 40 minutes (adjustable),
+  to keep it warm for at most 20 minutes. BottlePilot limits keeping warm to 40 minutes (adjustable up to 60),
   stops if heating takes unusually long, and switches the plug off if Home Assistant
   restarts during warming. **You remain responsible for the bottle: always check the
   temperature on your wrist before feeding.**

@@ -31,7 +31,7 @@ DEFAULT_FRIDGE = 6.0
 DEFAULT_TARGET = 37.5
 DEFAULT_EXPRESS_PEAK = 45.0
 DEFAULT_HOLD_MINUTES = 40  # NUK manual says 20; 40 is what a feeding really takes
-MAX_HOLD_MINUTES = 40
+MAX_HOLD_MINUTES = 60
 DEFAULT_KNOB_CUTOFF = 49.0  # bath temperature at the NUK cut-off, knob on "Babyflasche"
 DEFAULT_PREWARM_MINUTES = 0  # 0 = off
 

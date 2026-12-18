@@ -40,7 +40,7 @@
         },
         "data_description": {
           "nursing": "Off: no breast buttons, no left/right suggestion – bottle only.",
-          "hold_minutes": "At most 40 minutes. The NUK manual recommends at most 20.",
+          "hold_minutes": "Up to 60 minutes (default 40). The NUK manual recommends at most 20.",
           "express_peak": "Express heats until the bottle would reach this temperature if left in. You get a push to take it out at 37 °C.",
           "knob_cutoff": "First guess for the bath temperature at which the NUK switches itself off (knob on \"Babyflasche\": about 49 °C). BottlePilot learns the real value from the power reading in every run.",
           "bath_temperature_entity": "Not needed. With it BottlePilot learns after every run how much water is in the bath and how its heater reads, which also makes later runs without the probe more accurate.",

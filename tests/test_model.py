@@ -8,7 +8,7 @@ import pytest
 from conftest import model as m
 
 
-def simulate(cfg, minutes=40, plant_params=None):
+def simulate(cfg, minutes=60, plant_params=None):
     plant = m.WarmRun(cfg, plant_params or m.ThermalParams())
     ctl = m.WarmRun(cfg)
     plug = True

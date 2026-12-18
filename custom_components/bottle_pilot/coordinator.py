@@ -94,6 +94,13 @@ def _float_state(hass: HomeAssistant, entity_id: str | None) -> float | None:
         return None
 
 
+def _round_5min(t: datetime) -> datetime:
+    """Round to the 5-minute grid of the time wheel in the UI."""
+    step = 300
+    secs = round(t.timestamp() / step) * step
+    return datetime.fromtimestamp(secs, tz=t.tzinfo or dt_util.UTC)
+
+
 class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Owns the warming run and the feeding log."""
 
@@ -350,7 +357,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             run.phase in (Phase.EQUALIZING, Phase.READY, Phase.HOLDING)
             or run.progress >= SUGGEST_MIN_PROGRESS
         ):
-            self.suggestion = (at or dt_util.utcnow(), int(run.cfg.ml))
+            self.suggestion = (_round_5min(at or dt_util.utcnow()), int(run.cfg.ml))
             if notify:
                 local = dt_util.as_local(self.suggestion[0])
                 await self._async_notify(

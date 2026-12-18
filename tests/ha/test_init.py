@@ -212,7 +212,20 @@ async def test_suggestion_time_on_5_minute_grid(hass: HomeAssistant, setup_entry
     coordinator = setup_entry.runtime_data
     await hass.services.async_call(DOMAIN, "start", {"volume": 90}, blocking=True)
     coordinator.run.bottle = 37.0
-    at = dt_util.utcnow().replace(hour=8, minute=22, second=40, microsecond=0)
+    # within the hour, so the suggestion has not expired yet
+    at = dt_util.utcnow().replace(minute=22, second=40, microsecond=0)
     await coordinator.async_stop(by_user=True, at=at)
     t = coordinator.suggestion[0]
-    assert (t.hour, t.minute, t.second) == (8, 25, 0)
+    assert (t.hour, t.minute, t.second) == (at.hour, 25, 0)
+
+
+async def test_reset_learning_button(hass: HomeAssistant, setup_entry, plug) -> None:
+    coordinator = setup_entry.runtime_data
+    coordinator.learned = coordinator.learned.__class__(c_bath=1000.0, runs=3)
+    assert coordinator.params.c_bath == 1000.0
+    assert coordinator.snapshot()["learning"]["runs"] == 3
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.bottle_warmer_reset_learned_values"}, blocking=True
+    )
+    assert coordinator.learned.runs == 0
+    assert coordinator.params.c_bath == 890.0

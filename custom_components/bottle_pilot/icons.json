@@ -7,7 +7,8 @@
       "ready_time": { "default": "mdi:timer-check-outline" },
       "next_feeding": { "default": "mdi:clock-outline" },
       "today_amount": { "default": "mdi:cup-water" },
-      "next_breast": { "default": "mdi:swap-horizontal" }
+      "next_breast": { "default": "mdi:swap-horizontal" },
+      "learned_runs": { "default": "mdi:school-outline" }
     },
     "select": {
       "volume": { "default": "mdi:cup-water" },
@@ -18,7 +19,8 @@
     },
     "button": {
       "start": { "default": "mdi:play" },
-      "stop": { "default": "mdi:stop" }
+      "stop": { "default": "mdi:stop" },
+      "reset_learning": { "default": "mdi:restore" }
     }
   },
   "services": {

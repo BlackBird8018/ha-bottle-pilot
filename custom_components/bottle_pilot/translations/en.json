@@ -43,7 +43,8 @@
           "hold_minutes": "The NUK manual allows at most 20 minutes.",
           "express_peak": "Express heats until the bottle would reach this temperature if left in. You get a push to take it out at 37 °C.",
           "knob_cutoff": "First guess for the bath temperature at which the NUK switches itself off (knob on \"Babyflasche\": about 49 °C). BottlePilot learns the real value from the power reading in every run.",
-          "bath_temperature_entity": "Not needed. Only for calibration or the more accurate Plus mode."
+          "bath_temperature_entity": "Not needed. With it BottlePilot learns after every run how much water is in the bath and how its heater reads, which also makes later runs without the probe more accurate.",
+          "room_temperature_entity": "Not needed. Used for the heat loss and as start temperature of the bottle; with a bath thermometer the heat loss is learned as well."
         }
       }
     }
@@ -87,6 +88,9 @@
           "left": "Left",
           "right": "Right"
         }
+      },
+      "learned_runs": {
+        "name": "Learned runs"
       }
     },
     "select": {
@@ -112,6 +116,9 @@
       },
       "stop": {
         "name": "Stop"
+      },
+      "reset_learning": {
+        "name": "Reset learned values"
       }
     }
   },

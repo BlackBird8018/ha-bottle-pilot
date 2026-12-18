@@ -57,7 +57,8 @@ from .const import (
     TICK,
 )
 from .feeding import Feeding, clean_breasts, predict_next, summary
-from .model import Event, Mode, Phase, RunConfig, WarmRun
+from .learning import Learned, learn
+from .model import Event, Mode, Phase, RunConfig, ThermalParams, WarmRun
 from .texts import text
 
 _LOGGER = logging.getLogger(__name__)
@@ -117,6 +118,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.fridge: bool = False
         # bath temperature at the NUK cut-off, learned from the power reading
         self.learned_cutoff: float | None = None
+        # model parameters learned from the optional bath and room thermometers
+        self.learned = Learned()
         self.run: WarmRun | None = None
         self.last_phase: Phase = Phase.IDLE
         self._run_started: datetime | None = None
@@ -148,6 +151,18 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return parse_volumes(self.conf.get(CONF_VOLUMES))
 
     @property
+    def params(self) -> ThermalParams:
+        return self.learned.apply(ThermalParams())
+
+    @property
+    def probes(self) -> dict[str, bool]:
+        conf = self.conf
+        return {
+            "bath": bool(conf.get(CONF_BATH_TEMPERATURE)),
+            "room": bool(conf.get(CONF_ROOM_TEMPERATURE)),
+        }
+
+    @property
     def language(self) -> str:
         return self.hass.config.language
 
@@ -170,6 +185,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.fridge = bool(prefs.get("fridge", False))
         cutoff = prefs.get("cutoff")
         self.learned_cutoff = float(cutoff) if isinstance(cutoff, (int, float)) else None
+        self.learned = Learned.from_dict(prefs.get("learned"))
         if self.volume not in self.volumes:
             self.volume = self.volumes[min(2, len(self.volumes) - 1)]
         if stored.get("running"):
@@ -186,6 +202,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "mode": self.mode.value,
                 "fridge": self.fridge,
                 "cutoff": self.learned_cutoff,
+                "learned": self.learned.as_dict(),
             },
             "running": self.run is not None,
         }
@@ -267,7 +284,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     def _begin(self, started: datetime) -> None:
-        self.run = WarmRun(self._run_config())
+        self.run = WarmRun(self._run_config(), self.params)
         self.last_phase = Phase.HEATING
         self._run_started = started
         self._samples = []
@@ -342,7 +359,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         old = self.run
         if old is None:
             return
-        run = WarmRun(self._run_config(room=old.cfg.room, bath=old.cfg.start_bath))
+        run = WarmRun(self._run_config(room=old.cfg.room, bath=old.cfg.start_bath), self.params)
         for sample in self._samples:
             run.tick(*sample)
         run.sent |= old.sent  # never repeat a notification
@@ -350,6 +367,24 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_phase = run.phase
         self._eta_s = run.eta()
         self._eta_at = time.monotonic()
+
+    async def _async_learn(self, samples: list, cfg: RunConfig) -> None:
+        """Compare the finished run with the bath probe and refine the model."""
+        before = self.learned
+        learned = await self.hass.async_add_executor_job(
+            learn, before, samples, cfg, ThermalParams(), self.probes["room"]
+        )
+        if learned == before or self.learned != before:
+            return  # nothing learned, or reset in the meantime
+        _LOGGER.debug("Learned from run: %s", learned)
+        self.learned = learned
+        await self._async_save()
+        self._push()
+
+    async def async_reset_learning(self) -> None:
+        self.learned = Learned()
+        await self._async_save()
+        self._push()
 
     def _stop_ticking(self) -> None:
         if self._unsub_tick:
@@ -368,6 +403,10 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         run = self.run
         if run is not None and run.learned_cutoff is not None:
             self.learned_cutoff = round(run.learned_cutoff, 1)
+        if run is not None and any(b is not None for *_, b in self._samples):
+            self.hass.async_create_task(
+                self._async_learn(list(self._samples), run.cfg)
+            )
         if by_user and run is not None and (
             run.phase in (Phase.EQUALIZING, Phase.READY, Phase.HOLDING)
             or run.progress >= SUGGEST_MIN_PROGRESS
@@ -618,6 +657,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "mode": self.mode.value,
             "fridge": self.fridge,
             "warmer": warmer,
+            "learning": {"probes": self.probes, **self.learned.as_dict()},
             "suggestion": (
                 {"time": sug[0].isoformat(), "ml": sug[1]} if (sug := self._suggestion()) else None
             ),

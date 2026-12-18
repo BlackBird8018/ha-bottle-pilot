@@ -72,3 +72,20 @@ def test_summary_counts_today():
     assert len(s["days"]) == 7 and s["days"][-1]["ml"] == 230
     assert s["next_breast"] == "L"
     assert f.summary(log, now, TZ, nursing=False)["next_breast"] is None
+
+
+def test_summary_compares_yesterday_up_to_same_time():
+    now = datetime(2026, 12, 18, 9, 30, tzinfo=TZ)
+    y = now - timedelta(days=1)
+    log = make([
+        (y.replace(hour=0, minute=10), "", 60),  # counts
+        (y.replace(hour=9, minute=30), "", 90),  # same minute: counts
+        (y.replace(hour=12), "", 100),  # later yesterday: not compared
+        (y.replace(hour=0, minute=0) - timedelta(hours=2), "", 50),  # the day before: not compared
+        (now.replace(hour=7), "", 120),
+    ])
+    s = f.summary(log, now, TZ, nursing=False)
+    assert s["yesterday_same_time_ml"] == 150
+    assert s["yesterday_same_time_count"] == 2
+    assert s["yesterday_ml"] == 250
+    assert s["today_ml"] == 120

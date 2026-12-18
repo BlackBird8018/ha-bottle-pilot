@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "bottle_pilot";
-const VERSION = "0.1.4";
+const VERSION = "0.1.5";
 
 const I18N = {
   en: {
@@ -810,8 +810,6 @@ class BottlePilotPanel extends HTMLElement {
   connectedCallback() {
     if (!this._view) {
       this.style.display = "block";
-      this.style.height = "100vh";
-      this.style.height = "100dvh"; // ignored where unsupported, then 100vh stays
       this.style.overflow = "hidden";
       this.style.background = "var(--primary-background-color)";
       this._view = document.createElement("bottle-pilot-view");
@@ -819,13 +817,41 @@ class BottlePilotPanel extends HTMLElement {
       this.appendChild(this._view);
       this._ro = new ResizeObserver(() => this._layout());
       this._ro.observe(this);
+      this._onResize = () => this._fit();
+      window.addEventListener("resize", this._onResize);
+      window.visualViewport?.addEventListener("resize", this._onResize);
     }
     if (this._hass) this._view.hass = this._hass;
     if (this._narrow !== undefined) this._view.narrow = this._narrow;
     this._layout();
+    this._fit();
+    // the app shell may still be settling (safe areas, toolbar): measure again
+    requestAnimationFrame(() => this._fit());
+    setTimeout(() => this._fit(), 300);
   }
 
-  disconnectedCallback() { this._ro?.disconnect(); this._ro = null; this._view = null; this.innerHTML = ""; }
+  disconnectedCallback() {
+    this._ro?.disconnect(); this._ro = null;
+    window.removeEventListener("resize", this._onResize);
+    window.visualViewport?.removeEventListener("resize", this._onResize);
+    this._view = null; this.innerHTML = "";
+  }
+
+  // Fill exactly the space Home Assistant leaves for the panel. 100vh/100dvh is too tall
+  // in the companion app (status bar and safe areas), so the whole page scrolled and the
+  // tab bar sat below the screen. Measure where the panel starts and what overflows.
+  _fit() {
+    if (!this._view || !this.isConnected) return;
+    const vh = window.visualViewport?.height || window.innerHeight;
+    const doc = document.scrollingElement || document.documentElement;
+    const top = this.getBoundingClientRect().top + doc.scrollTop;
+    let h = Math.max(320, Math.round(vh - top));
+    this.style.height = `${h}px`;
+    // whatever still makes the page scroll (padding of the app shell) comes off as well
+    const extra = doc.scrollHeight - vh;
+    if (extra > 0) { h = Math.max(320, h - extra); this.style.height = `${h}px`; }
+    if (doc.scrollTop) doc.scrollTop = 0;
+  }
 
   _layout() {
     if (!this._view) return;

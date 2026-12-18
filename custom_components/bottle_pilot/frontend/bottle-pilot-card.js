@@ -26,7 +26,7 @@ const I18N = {
     empty_log: "No entries yet.", cancel: "Cancel", save: "Save", delete: "Delete", delete_entry: "Delete entry",
     now: "Now", ago: "{n} min ago", entry: "Entry {t}", nursed_hint: "Nursed – tap in order", only_bottle: "Not nursed, bottle only",
     first: "{a} first", first_then: "{a} first, then {b}", bottle_ml: "Bottle",
-    feedings: "Feedings", gap: "Gap", avg7: "avg. 7 days", vs_yesterday: "{d} ml vs. yesterday", nursed_n: "{n} nursed",
+    feedings: "Feedings", gap: "Gap", avg7: "avg. 7 days", vs_yesterday: "{d} ml vs. yesterday", vs_yesterday_n: "{d} vs. yesterday", nursed_n: "{n} nursed",
     per_day: "Amount per day", last7: "last 7 days", gaps_text: "Nights about {n} apart, days about {d}.",
     not_set_up: "BottlePilot is not set up.", connecting: "Connecting…",
     view: "View", view_all: "All (tabs)", h: "h",
@@ -47,7 +47,7 @@ const I18N = {
     empty_log: "Noch keine Einträge.", cancel: "Abbrechen", save: "Sichern", delete: "Löschen", delete_entry: "Eintrag löschen",
     now: "Jetzt", ago: "vor {n} Min.", entry: "Eintrag {t}", nursed_hint: "Gestillt – in der Reihenfolge antippen", only_bottle: "Nicht gestillt, nur Flasche",
     first: "{a} zuerst", first_then: "{a} zuerst, dann {b}", bottle_ml: "Flasche",
-    feedings: "Mahlzeiten", gap: "Abstand", avg7: "Ø 7 Tage", vs_yesterday: "{d} ml zu gestern", nursed_n: "davon {n} gestillt",
+    feedings: "Mahlzeiten", gap: "Abstand", avg7: "Ø 7 Tage", vs_yesterday: "{d} ml zu gestern", vs_yesterday_n: "{d} zu gestern", nursed_n: "davon {n} gestillt",
     per_day: "Menge pro Tag", last7: "letzte 7 Tage", gaps_text: "Nachts liegen die Abstände bei Ø {n}, tagsüber bei Ø {d}.",
     not_set_up: "BottlePilot ist nicht eingerichtet.", connecting: "Verbinde…",
     view: "Ansicht", view_all: "Alles (Reiter)", h: "h",
@@ -537,7 +537,9 @@ class BottlePilotView extends HTMLElement {
 
   _stats() {
     const d = this._data, s = d.stats;
-    const diff = s.today_ml - s.yesterday_ml;
+    // compare with yesterday up to the same time of day, not the whole day
+    const diff = s.today_ml - (s.yesterday_same_time_ml ?? s.yesterday_ml);
+    const cdiff = s.today_count - (s.yesterday_same_time_count ?? 0);
     const days = s.days;
     const max = Math.max(100, ...days.map((x) => x.ml));
     const wk = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(this._hass?.locale?.language || this._lang, { weekday: "short" }).replace(".", "");
@@ -556,7 +558,7 @@ class BottlePilotView extends HTMLElement {
         <div class="kpi"><span class="sub" style="font-size:12px">${this._t("today")}</span><b>${s.today_ml} ml</b>
           <span class="sub ${diff >= 0 ? "up" : ""}" style="font-size:12px">${this._t("vs_yesterday", { d: (diff >= 0 ? "+" : "") + diff })}</span></div>
         <div class="kpi"><span class="sub" style="font-size:12px">${this._t("feedings")}</span><b>${s.today_count}</b>
-          <span class="sub" style="font-size:12px">${d.nursing ? this._t("nursed_n", { n: s.today_nursed }) : "&nbsp;"}</span></div>
+          <span class="sub" style="font-size:12px">${d.nursing ? this._t("nursed_n", { n: s.today_nursed }) : this._t("vs_yesterday_n", { d: (cdiff >= 0 ? "+" : "") + cdiff })}</span></div>
         <div class="kpi"><span class="sub" style="font-size:12px">${this._t("gap")}</span><b>${this._dur(s.gap_avg_min)}</b>
           <span class="sub" style="font-size:12px">${this._t("avg7")}</span></div>
       </div>

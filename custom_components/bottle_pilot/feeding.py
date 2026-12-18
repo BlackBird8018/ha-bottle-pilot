@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, tzinfo
 from statistics import median
 
 MIN_GAP = timedelta(minutes=30)
@@ -148,11 +148,18 @@ def summary(feedings: list[Feeding], now: datetime, tz: tzinfo, nursing: bool) -
     every = [g.total_seconds() / 60 for _, g in all_gaps]
     pred = predict_next(feedings, now, tz)
     yesterday = days[-2]["ml"] if len(days) >= 2 else 0
+    # yesterday up to the same wall-clock time, so the morning is not compared
+    # with a whole day
+    y_start = datetime.combine(today - timedelta(days=1), time.min, tz)
+    y_until = datetime.combine(today - timedelta(days=1), local_now.timetz().replace(tzinfo=None), tz)
+    y_list = [f for f in feedings if y_start <= f.time.astimezone(tz) <= y_until]
     return {
         "today_ml": sum(f.ml for f in today_list),
         "today_count": len(today_list),
         "today_nursed": sum(1 for f in today_list if f.breasts),
         "yesterday_ml": yesterday,
+        "yesterday_same_time_ml": sum(f.ml for f in y_list),
+        "yesterday_same_time_count": len(y_list),
         "gap_avg_min": _fmt_minutes(sum(every) / len(every)) if every else None,
         "gap_night_min": _fmt_minutes(sum(night) / len(night)) if night else None,
         "gap_day_min": _fmt_minutes(sum(day) / len(day)) if day else None,

@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "bottle_pilot";
-const VERSION = "0.1.0";
+const VERSION = "0.1.3";
 
 const I18N = {
   en: {
@@ -16,7 +16,7 @@ const I18N = {
     phase_holding: "Keeping warm", phase_done: "Done",
     milk: "Bottle", ready_at: "Ready about {t}", min_left: "about {n} min left", take_out: "Take the bottle out now",
     warm_until: "Warm until {t}", finished: "Finished", from_fridge: "from the fridge", room_temp: "room temperature",
-    bath: "Water bath {t} °C · {p} W", plug: "Plug {p} W", plug_missing: "Plug not reachable",
+    bath: "Water bath {t} °C · {p} W", plug_missing: "Plug not reachable", manual: "Switched on by hand at {t}", adjust: "Adjust", adjust_done: "Done", suggest: "Log feeding?", suggest_log: "Log", suggest_edit: "Adjust", dismiss: "Dismiss", manual_hint: "Set amount and mode below, the time adjusts.",
     amount: "Amount", mode: "Mode", express: "Express", precise: "Precise",
     express_hint: "as fast as possible", precise_hint: "37–38 °C, kept warm",
     fridge: "From the fridge", start: "Warm bottle", stop: "Stop", taken_out: "Taken out",
@@ -24,7 +24,7 @@ const I18N = {
     no_prediction: "Prediction after a few entries", left: "left", right: "right",
     new_meal: "New feeding", today: "Today", yesterday: "Yesterday", hint_rows: "Tap to edit, swipe left to delete.",
     empty_log: "No entries yet.", cancel: "Cancel", save: "Save", delete: "Delete", delete_entry: "Delete entry",
-    entry: "Entry {t}", nursed_hint: "Nursed – tap in order", only_bottle: "Not nursed, bottle only",
+    now: "Now", ago: "{n} min ago", entry: "Entry {t}", nursed_hint: "Nursed – tap in order", only_bottle: "Not nursed, bottle only",
     first: "{a} first", first_then: "{a} first, then {b}", bottle_ml: "Bottle",
     feedings: "Feedings", gap: "Gap", avg7: "avg. 7 days", vs_yesterday: "{d} ml vs. yesterday", nursed_n: "{n} nursed",
     per_day: "Amount per day", last7: "last 7 days", gaps_text: "Nights about {n} apart, days about {d}.",
@@ -37,7 +37,7 @@ const I18N = {
     phase_holding: "Warmhalten", phase_done: "Fertig",
     milk: "Fläschchen", ready_at: "Fertig ca. {t}", min_left: "noch etwa {n} Minuten", take_out: "Jetzt herausnehmen",
     warm_until: "Warm bis {t}", finished: "Fertig", from_fridge: "aus dem Kühlschrank", room_temp: "Raumtemperatur",
-    bath: "Wasserbad {t} °C · {p} W", plug: "Steckdose {p} W", plug_missing: "Steckdose nicht erreichbar",
+    bath: "Wasserbad {t} °C · {p} W", plug_missing: "Steckdose nicht erreichbar", manual: "Von Hand eingeschaltet um {t}", adjust: "Anpassen", adjust_done: "Fertig", suggest: "Mahlzeit eintragen?", suggest_log: "Eintragen", suggest_edit: "Anpassen", dismiss: "Verwerfen", manual_hint: "Menge und Modus unten anpassen, die Zeit rechnet sich neu.",
     amount: "Menge", mode: "Modus", express: "Express", precise: "Präzise",
     express_hint: "so schnell wie möglich", precise_hint: "37–38 °C, warmhalten",
     fridge: "Aus dem Kühlschrank", start: "Fläschchen wärmen", stop: "Stoppen", taken_out: "Herausgenommen",
@@ -45,7 +45,7 @@ const I18N = {
     no_prediction: "Vorhersage nach ein paar Einträgen", left: "links", right: "rechts",
     new_meal: "Neue Mahlzeit", today: "Heute", yesterday: "Gestern", hint_rows: "Antippen zum Bearbeiten, nach links wischen zum Löschen.",
     empty_log: "Noch keine Einträge.", cancel: "Abbrechen", save: "Sichern", delete: "Löschen", delete_entry: "Eintrag löschen",
-    entry: "Eintrag {t}", nursed_hint: "Gestillt – in der Reihenfolge antippen", only_bottle: "Nicht gestillt, nur Flasche",
+    now: "Jetzt", ago: "vor {n} Min.", entry: "Eintrag {t}", nursed_hint: "Gestillt – in der Reihenfolge antippen", only_bottle: "Nicht gestillt, nur Flasche",
     first: "{a} zuerst", first_then: "{a} zuerst, dann {b}", bottle_ml: "Flasche",
     feedings: "Mahlzeiten", gap: "Abstand", avg7: "Ø 7 Tage", vs_yesterday: "{d} ml zu gestern", nursed_n: "davon {n} gestillt",
     per_day: "Menge pro Tag", last7: "letzte 7 Tage", gaps_text: "Nachts liegen die Abstände bei Ø {n}, tagsüber bei Ø {d}.",
@@ -61,7 +61,8 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 const VIEWS = ["warmer", "log", "stats"];
-const ROW_H = 36;
+const ROW_H = 44;
+const MIN_STEP = 5; // minute resolution of the time wheel
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pad = (n) => String(n).padStart(2, "0");
@@ -75,12 +76,24 @@ const STYLE = `
  --bp-fill:rgba(120,120,128,0.14);--bp-blue:#007AFF;--bp-orange:#FF9500;--bp-orange-text:#B25000;--bp-red:#FF3B30;--bp-green:#34C759;
  --bp-chip:#FFE7D1;--bp-chip-text:#7A3E00;--bp-off:#8A8A8E;
  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,sans-serif;color:var(--bp-text)}
-:host([dark]){--bp-orange-text:#FF9F0A;--bp-chip:rgba(255,149,0,0.22);--bp-chip-text:#FFD4A8;--bp-off:#98989D;--bp-blue:#0A84FF}
+:host([night]){--bp-bg:#0D0A08;--bp-card:#1A1410;--bp-text:#E9DCCB;--bp-sub:#9D8C7A;--bp-sep:#2C231C;
+ --bp-fill:rgba(210,160,110,0.12);--bp-blue:#D08A45;--bp-orange:#C9782A;--bp-orange-text:#C9782A;--bp-red:#A8432F;--bp-green:#7E9E62;
+ --bp-chip:rgba(201,120,42,0.22);--bp-chip-text:#E9C9A2;--bp-off:#7D6E60;--bp-ic-bg:rgba(201,120,42,0.16)}
+:host([night]) .big{color:#F3E6D6}
+:host([night]) .seg button[aria-pressed=true]{box-shadow:none}
+:host([dark]:not([night])){--bp-orange-text:#FF9F0A;--bp-chip:rgba(255,149,0,0.22);--bp-chip-text:#FFD4A8;--bp-off:#98989D;--bp-blue:#0A84FF}
 *{box-sizing:border-box}
 button{font:inherit;cursor:pointer;color:inherit}
 button:disabled{opacity:.45;cursor:default}
 button:focus-visible{outline:2px solid var(--bp-blue);outline-offset:2px}
 .app{position:relative;min-height:100%;background:var(--bp-bg)}
+:host([fill]){height:100%}
+:host([fill]) .app{height:100%;display:flex;flex-direction:column;overflow:hidden}
+.shell{flex:1;min-height:0;display:flex;flex-direction:column}
+.scroller{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.pagehead{flex:none;padding:12px 16px 4px;background:var(--bp-bg)}
+.pagehead h1{margin:0 4px}
+.shell .tabs{position:static;flex:none}
 .page{padding:16px;display:flex;flex-direction:column;gap:16px}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;align-items:start;padding:24px}
 .cols>.page{padding:0}
@@ -93,6 +106,15 @@ h2{margin:0 4px;font-size:22px;font-weight:700}
 .ring{position:relative;width:132px;height:132px;flex:none}
 .ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ring .v{font-size:30px;font-weight:600;letter-spacing:-.5px}
+.ring .bottle{color:var(--bp-orange-text);opacity:.9}
+.suggest{gap:12px;padding:14px 16px}
+.suggest .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.suggest .alt{border:0;border-radius:10px;height:40px;background:var(--bp-fill);color:var(--bp-blue);font-size:15px;font-weight:600}
+.suggest .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-chip);color:var(--bp-chip-text);display:flex;align-items:center;justify-content:center;flex:none}
+.suggest .go{border:0;border-radius:10px;height:40px;background:var(--bp-orange-text);color:#fff;font-size:15px;font-weight:600;flex:none}
+:host([night]) .suggest .go{color:#F3E6D6}
+.suggest .x{border:0;background:var(--bp-fill);width:28px;height:28px;border-radius:50%;color:var(--bp-sub);font-size:15px;line-height:28px;padding:0;flex:none}
+.link{border:0;background:none;padding:0;color:var(--bp-blue);font-size:15px;font-weight:500;align-self:flex-start}
 .phase{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
 .head{font-size:20px;font-weight:600;line-height:1.2}
 .seg{display:grid;gap:2px;background:var(--bp-fill);border-radius:10px;padding:2px}
@@ -110,7 +132,7 @@ h2{margin:0 4px;font-size:22px;font-weight:700}
 .big{border:0;border-radius:14px;min-height:54px;color:#fff;font-size:17px;font-weight:600;background:var(--bp-orange-text)}
 .big.stop{background:var(--bp-red)}.big.blue{background:var(--bp-blue)}
 .info{flex-direction:row;align-items:center;gap:12px;padding:14px 16px}
-.info .ic{width:36px;height:36px;border-radius:10px;background:rgba(0,122,255,.12);color:var(--bp-blue);display:flex;align-items:center;justify-content:center;flex:none}
+.info .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-ic-bg,rgba(0,122,255,.12));color:var(--bp-blue);display:flex;align-items:center;justify-content:center;flex:none}
 .list{background:var(--bp-card);border-radius:14px;overflow:hidden}
 .item{position:relative;display:flex;border-top:1px solid var(--bp-sep);touch-action:pan-y;overflow:hidden}
 .item:first-child{border-top:0}
@@ -138,27 +160,26 @@ h2{margin:0 4px;font-size:22px;font-weight:700}
 .bar div{width:100%;border-radius:6px 6px 2px 2px;background:rgba(255,149,0,.4);min-height:2px}
 .bar.today div{background:var(--bp-orange)}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;font-size:11px;color:var(--bp-sub);text-align:center}
-.tabbed{min-height:calc(100vh - 56px);display:flex;flex-direction:column}.tabbed>.page{flex:1}
 .tabs{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bp-card);border-top:1px solid var(--bp-sep);padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:2}
 .tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:500;color:var(--bp-off)}
 .tabs button[aria-current=page]{color:var(--bp-blue)}
 .cardtabs{margin:16px 16px 0}
-.toolbar{display:flex;align-items:center;height:56px;padding:0 4px;background:var(--app-header-background-color,var(--bp-bg));color:var(--app-header-text-color,var(--bp-text))}
+.toolbar{flex:none;display:flex;align-items:center;height:56px;padding:0 4px;background:var(--app-header-background-color,var(--bp-bg));color:var(--app-header-text-color,var(--bp-text))}
 .toolbar .title{font-size:20px;margin-left:8px}
-.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;z-index:10}
-.sheet{width:100%;max-width:520px;max-height:92vh;overflow:auto;background:var(--bp-bg);border-radius:14px 14px 0 0;padding:8px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+.sheet-bg{position:fixed;inset:0;overscroll-behavior:contain;background:rgba(0,0,0,.35);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;z-index:10}
+.sheet{width:100%;max-width:520px;max-height:92vh;overflow:auto;overscroll-behavior:contain;background:var(--bp-bg);border-radius:14px 14px 0 0;padding:8px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
 @media (min-width:700px){.sheet-bg{justify-content:center}.sheet{border-radius:14px}}
 .grab{width:36px;height:5px;border-radius:3px;background:var(--bp-off);opacity:.5;align-self:center}
 .sheet .bar-top{display:flex;justify-content:space-between;align-items:center}
 .sheet .bar-top button{border:0;background:none;color:var(--bp-blue);font-size:17px;padding:4px 0}
 .sheet .bar-top b{font-size:17px}
-.wheel{position:relative;display:flex;justify-content:center;gap:16px;background:var(--bp-card);border-radius:14px;padding:6px 16px}
+.wheel{position:relative;display:flex;justify-content:center;gap:0;background:var(--bp-card);border-radius:14px;padding:8px 12px}
 .wheel .sel{position:absolute;left:12px;right:12px;top:calc(50% - ${ROW_H / 2}px);height:${ROW_H}px;border-radius:8px;background:var(--bp-fill);pointer-events:none}
-.wheel .col{position:relative;height:${ROW_H * 5}px;width:64px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
+.wheel .col{position:relative;height:${ROW_H * 5}px;flex:1;min-width:0;overflow-y:scroll;overscroll-behavior:contain;touch-action:pan-y;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
 .wheel .col::-webkit-scrollbar{display:none}
-.wheel .col div{height:${ROW_H}px;line-height:${ROW_H}px;text-align:center;font-size:22px;font-variant-numeric:tabular-nums;scroll-snap-align:center}
+.wheel .col div{height:${ROW_H}px;line-height:${ROW_H}px;text-align:center;font-size:24px;font-variant-numeric:tabular-nums;scroll-snap-align:center}
 .wheel .col .padd{scroll-snap-align:none}
-.wheel .colon{align-self:center;font-size:22px;font-weight:600}
+.wheel .colon{align-self:center;flex:none;width:24px;text-align:center;font-size:24px;font-weight:600;pointer-events:none}
 .breasts{display:flex;justify-content:center;gap:28px}
 .breast{position:relative;width:68px;height:68px;border-radius:50%;border:3px dashed var(--bp-sep);background:var(--bp-fill);font-size:24px;font-weight:700;color:var(--bp-sub)}
 .breast.on{border:3px solid var(--bp-chip);background:var(--bp-chip);color:var(--bp-chip-text)}
@@ -189,8 +210,7 @@ class BottlePilotView extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    const dark = !!hass?.themes?.darkMode;
-    this.toggleAttribute("dark", dark);
+    this._updateNight();
     if (first) this._subscribe();
     if (this._menu) { this._menu.hass = hass; }
   }
@@ -206,6 +226,7 @@ class BottlePilotView extends HTMLElement {
   }
 
   connectedCallback() {
+    this._updateNight();
     if (this._hass && !this._unsub && !this._subscribing) this._subscribe();
     this._render();
   }
@@ -266,35 +287,90 @@ class BottlePilotView extends HTMLElement {
       root.addEventListener("pointermove", (e) => this._onMove(e));
       root.addEventListener("pointerup", (e) => this._onUp(e));
       root.addEventListener("pointercancel", () => { this._drag = null; });
+      root.addEventListener("touchmove", (e) => this._blockBackgroundScroll(e), { passive: false });
+      root.addEventListener("wheel", (e) => this._blockBackgroundScroll(e), { passive: false });
     }
     const app = root.querySelector(".app");
-    if (this._error) { app.innerHTML = `<div class="msg">${esc(this._error)}</div>`; return; }
-    if (!this._data) { app.innerHTML = `<div class="msg">${this._t("connecting")}</div>`; return; }
+    const msg = this._error ? esc(this._error) : !this._data ? this._t("connecting") : null;
+    if (msg != null) { app.dataset.key = ""; app.innerHTML = `<div class="msg">${msg}</div>`; return; }
 
-    let body = "";
-    const view = (v, title) => `<div class="page">${title ? `<h1>${this._t(v === "warmer" ? "bottle" : v)}</h1>` : ""}${this[`_${v}`]()}</div>`;
-    if (this._layout === "wide") {
-      body = `<div class="cols">${VIEWS.map((v) => view(v, true)).join("")}</div>`;
-    } else if (this._layout === "single") {
-      body = view(this._single, false);
-    } else if (this._layout === "card-tabs") {
-      body = `<div class="seg cardtabs" style="grid-template-columns:repeat(3,1fr)">${VIEWS.map((v) =>
-        `<button data-a="tab" data-v="${v}" aria-pressed="${this._tab === v}">${this._t(v)}</button>`).join("")}</div>${view(this._tab, false)}`;
+    const fill = this.hasAttribute("fill") && (this._layout === "tabs" || this._layout === "wide");
+    const key = `${this._layout}|${this._toolbar}|${fill}`;
+    if (app.dataset.key !== key) {
+      // Build the static frame once; data updates only refresh the content inside it,
+      // so scrolling (incl. iOS momentum) is never interrupted by a re-render.
+      app.dataset.key = key;
+      const toolbar = this._toolbar ? `<div class="toolbar"><span class="menu"></span><span class="title">BottlePilot</span></div>` : "";
+      if (fill && this._layout === "tabs") {
+        app.innerHTML = `<div class="shell">${toolbar}<div class="pagehead"><h1></h1></div><div class="scroller"><div class="page"></div></div><nav class="tabs"></nav></div>`;
+      } else if (fill) {
+        app.innerHTML = `<div class="shell">${toolbar}<div class="scroller"><div class="cols"></div></div></div>`;
+      } else {
+        app.innerHTML = `${toolbar}<div class="content"></div>`;
+      }
+      if (this._toolbar) {
+        if (!this._menu) this._menu = document.createElement("ha-menu-button");
+        this._menu.hass = this._hass;
+        this._menu.narrow = this._narrow;
+        app.querySelector(".menu").appendChild(this._menu);
+      }
+      this._shownTab = null;
+    }
+
+    const title = (v) => this._t(v === "warmer" ? "bottle" : v);
+    const view = (v, withTitle) => `<div class="page">${withTitle ? `<h1>${title(v)}</h1>` : ""}${this[`_${v}`]()}</div>`;
+    if (fill && this._layout === "tabs") {
+      const scroller = app.querySelector(".scroller");
+      app.querySelector(".pagehead h1").textContent = title(this._tab);
+      app.querySelector(".scroller .page").innerHTML = this[`_${this._tab}`]();
+      app.querySelector(".tabs").innerHTML = VIEWS.map((v) =>
+        `<button data-a="tab" data-v="${v}" ${this._tab === v ? 'aria-current="page"' : ""}>${icon(v, 26)}${this._t(v)}</button>`).join("");
+      if (this._shownTab !== this._tab) { scroller.scrollTop = 0; this._shownTab = this._tab; }
+    } else if (fill) {
+      app.querySelector(".cols").innerHTML = VIEWS.map((v) => view(v, true)).join("");
     } else {
-      body = `<div class="tabbed">${view(this._tab, true)}<nav class="tabs">${VIEWS.map((v) =>
-        `<button data-a="tab" data-v="${v}" ${this._tab === v ? 'aria-current="page"' : ""}>${icon(v, 26)}${this._t(v)}</button>`).join("")}</nav></div>`;
+      let body;
+      if (this._layout === "wide") {
+        body = `<div class="cols">${VIEWS.map((v) => view(v, true)).join("")}</div>`;
+      } else if (this._layout === "card-tabs") {
+        body = `<div class="seg cardtabs" style="grid-template-columns:repeat(3,1fr)">${VIEWS.map((v) =>
+          `<button data-a="tab" data-v="${v}" aria-pressed="${this._tab === v}">${this._t(v)}</button>`).join("")}</div>${view(this._tab, false)}`;
+      } else if (this._layout === "single") {
+        body = view(this._single, false);
+      } else {
+        body = `<div class="tabbed">${view(this._tab, true)}<nav class="tabs">${VIEWS.map((v) =>
+          `<button data-a="tab" data-v="${v}" ${this._tab === v ? 'aria-current="page"' : ""}>${icon(v, 26)}${this._t(v)}</button>`).join("")}</nav></div>`;
+      }
+      app.querySelector(".content").innerHTML = body;
     }
-    if (this._toolbar) {
-      body = `<div class="toolbar"><span class="menu"></span><span class="title">BottlePilot</span></div>${body}`;
-    }
-    app.innerHTML = body;
-    if (this._toolbar) {
-      const slot = app.querySelector(".menu");
-      if (!this._menu) this._menu = document.createElement("ha-menu-button");
-      this._menu.hass = this._hass;
-      this._menu.narrow = this._narrow;
-      slot.appendChild(this._menu);
-    }
+  }
+
+  // While the sheet is open, swipes must never scroll the page behind it.
+  _blockBackgroundScroll(e) {
+    if (!this._sheet) return;
+    const path = e.composedPath();
+    const inCol = path.some((n) => n.classList?.contains("col"));
+    if (inCol) return;
+    const sheet = this.shadowRoot.querySelector(".sheet");
+    if (sheet && path.includes(sheet) && sheet.scrollHeight > sheet.clientHeight + 1) return;
+    if (e.cancelable) e.preventDefault();
+  }
+
+  // The row hint is shown until the rows have been used once.
+  _hintSeen(set = false) {
+    const key = "bottle-pilot-hint-seen";
+    try {
+      if (set) localStorage.setItem(key, "1");
+      return localStorage.getItem(key) === "1";
+    } catch (_e) { return set; }
+  }
+
+  // Night mode follows the dark mode of Home Assistant, which in turn follows the phone
+  // (iOS "Automatic" switches at sunset and sunrise): warm, dimmed colours.
+  _updateNight() {
+    const dark = this._hass?.themes?.darkMode ?? window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+    this.toggleAttribute("dark", !!dark);
+    this.toggleAttribute("night", !!dark);
   }
 
   _fmtTime(iso) { return iso ? hm(new Date(iso)) : "–"; }
@@ -330,8 +406,11 @@ class BottlePilotView extends HTMLElement {
     }
     const plugLine = !w.plug_available ? this._t("plug_missing")
       : run ? this._t("bath", { t: this._num(w.bath), p: this._num(w.power, 0) })
-      : this._t("plug", { p: this._num(w.power, 0) });
-    const dis = run ? "disabled" : "";
+      : "";
+    // one-tap start: settings stay folded away unless asked for (or a hand-started run needs them)
+    const showSettings = this._showSettings || (run && w.manual);
+    // settings stay editable during a run: the integration recalculates it
+    const dis = "";
     const n = d.volumes.length;
     const stats = d.stats;
     let nextLine = this._t("no_prediction"), nextSub = "";
@@ -339,40 +418,64 @@ class BottlePilotView extends HTMLElement {
     if (d.nursing && stats.next_breast) nextSub = this._t("next_side", { s: this._t(stats.next_breast === "L" ? "left" : "right") });
     else if (stats.last) nextSub = this._t("last_meal", { ml: stats.last.ml, t: this._fmtTime(stats.last.time) });
     const stopLabel = phase === "ready" || phase === "holding" ? this._t("taken_out") : this._t("stop");
+    const sug = !run ? d.suggestion : null;
     return `
+      ${sug ? `<div class="card suggest" role="group" aria-label="${this._t("suggest")}">
+        <div class="row" style="gap:12px">
+          <div class="ic">${icon("log", 20)}</div>
+          <div style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0">
+            <span style="font-size:15px;font-weight:600">${this._t("suggest")}</span>
+            <span class="sub">${this._fmtTime(sug.time)} · ${sug.ml} ml</span>
+          </div>
+          <button class="x" data-a="sug-x" aria-label="${this._t("dismiss")}">✕</button>
+        </div>
+        <div class="acts">
+          <button class="alt" data-a="sug-edit">${this._t("suggest_edit")}</button>
+          <button class="go" data-a="sug-log">${this._t("suggest_log")}</button>
+        </div>
+      </div>` : ""}
       <div class="card status">
         <div class="ring">
           <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
             <circle cx="66" cy="66" r="56" fill="none" stroke="var(--bp-chip)" stroke-width="12"/>
             <circle cx="66" cy="66" r="56" fill="none" stroke="${color}" stroke-opacity="${frac > 0 ? 1 : 0}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * frac).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 66 66)"/>
           </svg>
-          <div class="c"><span class="v">${run ? `≈${this._num(w.bottle)}°` : "–"}</span><span class="sub">${this._t("milk")}</span></div>
+          <div class="c">${run ? `<span class="v">≈${this._num(w.bottle)}°</span><span class="sub">${this._t("milk")}</span>`
+            : `<svg class="bottle" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.warmer}</svg>`}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
           <span class="phase" style="color:${phase === "idle" || phase === "done" ? "var(--bp-sub)" : phase === "ready" || phase === "holding" ? "var(--bp-green)" : "var(--bp-orange-text)"}">${this._t(`phase_${phase}`)}</span>
           <span class="head">${esc(headline)}</span>
-          <span class="sub" style="font-size:14px">${esc(sub)}</span>
-          <span class="sub">${esc(plugLine)}</span>
+          ${sub ? `<span class="sub" style="font-size:14px">${esc(sub)}</span>` : ""}
+          ${plugLine ? `<span class="sub">${esc(plugLine)}</span>` : ""}
+          ${run && w.manual ? "" : `<button class="link" data-a="settings" aria-expanded="${!!showSettings}">${this._t(showSettings ? "adjust_done" : "adjust")}</button>`}
         </div>
       </div>
-      <div class="card">
+      ${run && w.manual ? `<div class="card info">
+        <div class="ic" style="background:rgba(255,149,0,.15);color:var(--bp-orange-text)">${icon("warmer", 20)}</div>
+        <div style="display:flex;flex-direction:column;gap:2px;flex:1">
+          <span style="font-size:15px;font-weight:600">${esc(this._t("manual", { t: this._fmtTime(w.started) }))}</span>
+          <span class="sub">${this._t("manual_hint")}</span>
+        </div>
+      </div>` : ""}
+      ${showSettings ? `<div class="card">
         <div style="display:flex;flex-direction:column;gap:8px">
           <span class="sub">${this._t("amount")}</span>
           <div class="seg" style="grid-template-columns:repeat(${n},minmax(0,1fr))">
-            ${d.volumes.map((v) => `<button data-a="volume" data-v="${v}" aria-pressed="${d.volume === v}" ${dis}>${v} ml</button>`).join("")}
+            ${d.volumes.map((v) => `<button data-a="volume" data-v="${v}" aria-pressed="${(run ? w.ml : d.volume) === v}" ${dis}>${v} ml</button>`).join("")}
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px">
           <span class="sub">${this._t("mode")}</span>
           <div class="modes">
-            ${["express", "precise"].map((m) => `<button data-a="mode" data-v="${m}" aria-pressed="${d.mode === m}" ${dis}><b>${this._t(m)}</b><span>${this._t(`${m}_hint`)}</span></button>`).join("")}
+            ${["express", "precise"].map((m) => `<button data-a="mode" data-v="${m}" aria-pressed="${(run ? w.mode : d.mode) === m}" ${dis}><b>${this._t(m)}</b><span>${this._t(`${m}_hint`)}</span></button>`).join("")}
           </div>
         </div>
         <div class="row" style="border-top:1px solid var(--bp-sep);padding-top:12px">
           <span style="font-size:16px">${this._t("fridge")}</span>
           <button class="toggle" role="switch" aria-label="${this._t("fridge")}" aria-checked="${d.fridge}" data-a="fridge" ${dis}><i></i></button>
         </div>
-      </div>
+      </div>` : ""}
       ${run
         ? `<button class="big stop" data-a="stop">${stopLabel}</button>`
         : `<button class="big" data-a="start" ${w.plug_available ? "" : "disabled"}>${this._t("start")}</button>`}
@@ -387,6 +490,7 @@ class BottlePilotView extends HTMLElement {
 
   _dots(breasts) {
     if (!this._data.nursing) return "";
+    if (!breasts) return `<span class="dots"></span>`; // not nursed: nothing to show
     return `<span class="dots">${["L", "R"].map((k) => {
       const i = breasts.indexOf(k);
       return `<span class="dot ${i >= 0 ? "on" : ""} ${i === 0 ? "first" : ""}">${k}</span>`;
@@ -424,7 +528,7 @@ class BottlePilotView extends HTMLElement {
             </button>
             <button class="del" data-a="delete" data-id="${esc(e.id)}" tabindex="${this._swiped === e.id ? 0 : -1}">${this._t("delete")}</button>
           </div>`).join("")}</div>
-        ${first ? `<span class="sub" style="padding:0 16px;font-size:12px">${this._t("hint_rows")}</span>` : ""}
+        ${first && !this._hintSeen() ? `<span class="sub" style="padding:0 16px;font-size:12px">${this._t("hint_rows")}</span>` : ""}
       </div>`;
       first = false;
     }
@@ -474,13 +578,18 @@ class BottlePilotView extends HTMLElement {
 
   // ---------- sheet (new / edit entry) ----------
   _openSheet(entry) {
-    const now = new Date();
-    const t = entry ? new Date(entry.time) : now;
+    const step = MIN_STEP * 60000;
+    // New entries start at "now", rounded to the minute grid.
+    const t = entry ? new Date(entry.time) : new Date(Math.round(Date.now() / step) * step);
+    const mi = Math.min(60 / MIN_STEP - 1, Math.round(t.getMinutes() / MIN_STEP));
     this._sheet = {
       id: entry?.id || null,
       base: t,
       h: t.getHours(),
-      m: t.getMinutes(),
+      mi,
+      // Keep an existing entry's exact minute unless the minute wheel is moved.
+      m0: t.getMinutes(),
+      mi0: mi,
       order: entry ? entry.breasts.split("") : (this._data.nursing && this._data.stats.next_breast ? [this._data.stats.next_breast] : []),
       ml: entry ? entry.ml : (this._data.log[0]?.ml ?? this._data.volume),
     };
@@ -497,7 +606,7 @@ class BottlePilotView extends HTMLElement {
     const host = this.shadowRoot.querySelector(".sheet-host");
     const hc = host.querySelector('.col[data-col="h"]'), mc = host.querySelector('.col[data-col="m"]');
     if (hc) s.h = Math.min(23, Math.max(0, Math.round(hc.scrollTop / ROW_H)));
-    if (mc) s.m = Math.min(59, Math.max(0, Math.round(mc.scrollTop / ROW_H)));
+    if (mc) s.mi = Math.min(60 / MIN_STEP - 1, Math.max(0, Math.round(mc.scrollTop / ROW_H)));
   }
 
   _renderSheet(first = false) {
@@ -507,15 +616,17 @@ class BottlePilotView extends HTMLElement {
     const nm = { L: this._t("left"), R: this._t("right") };
     const o = s.order;
     const hint = o.length === 0 ? this._t("only_bottle") : o.length === 1 ? this._t("first", { a: nm[o[0]] }) : this._t("first_then", { a: nm[o[0]], b: nm[o[1]] });
-    const col = (name, count) => `<div class="col" data-col="${name}"><div class="padd"></div><div class="padd"></div>${
-      Array.from({ length: count }, (_, i) => `<div data-a="pick" data-col="${name}" data-v="${i}">${pad(i)}</div>`).join("")}<div class="padd"></div><div class="padd"></div></div>`;
-    const title = s.id ? this._t("entry", { t: `${pad(s.h)}:${pad(s.m)}` }) : this._t("new_meal");
+    const col = (name, count, mul = 1) => `<div class="col" data-col="${name}"><div class="padd"></div><div class="padd"></div>${
+      Array.from({ length: count }, (_, i) => `<div data-a="pick" data-col="${name}" data-v="${i}">${pad(i * mul)}</div>`).join("")}<div class="padd"></div><div class="padd"></div></div>`;
+    const title = s.id ? this._t("entry", { t: `${pad(s.h)}:${pad(this._sheetMin())}` }) : this._t("new_meal");
     host.innerHTML = `
       <div class="sheet-bg" data-a="sheet-bg">
         <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
           <div class="grab"></div>
           <div class="bar-top"><button data-a="cancel">${this._t("cancel")}</button><b>${esc(title)}</b><button data-a="save" style="font-weight:600">${this._t("save")}</button></div>
-          <div class="wheel"><div class="sel"></div>${col("h", 24)}<span class="colon">:</span>${col("m", 60)}</div>
+          <div class="seg" style="grid-template-columns:repeat(3,1fr)">${[0, 15, 30].map((n) =>
+            `<button data-a="quick" data-v="${n}">${n ? this._t("ago", { n }) : this._t("now")}</button>`).join("")}</div>
+          <div class="wheel"><div class="sel"></div>${col("h", 24)}<span class="colon">:</span>${col("m", 60 / MIN_STEP, MIN_STEP)}</div>
           ${this._data.nursing ? `
           <div class="card" style="align-items:center;gap:10px">
             <span class="sub">${this._t("nursed_hint")}</span>
@@ -534,13 +645,18 @@ class BottlePilotView extends HTMLElement {
       </div>`;
     const hc = host.querySelector('.col[data-col="h"]'), mc = host.querySelector('.col[data-col="m"]');
     hc.scrollTop = s.h * ROW_H;
-    mc.scrollTop = s.m * ROW_H;
+    mc.scrollTop = s.mi * ROW_H;
+  }
+
+  _sheetMin() {
+    const s = this._sheet;
+    return s.mi === s.mi0 ? s.m0 : s.mi * MIN_STEP;
   }
 
   _sheetTime() {
     const s = this._sheet;
     const t = new Date(s.base);
-    t.setHours(s.h, s.m, 0, 0);
+    t.setHours(s.h, this._sheetMin(), 0, 0);
     if (!s.id && t.getTime() - Date.now() > 5 * 60000) t.setDate(t.getDate() - 1); // logged after midnight
     return t;
   }
@@ -566,10 +682,15 @@ class BottlePilotView extends HTMLElement {
       case "volume": this._call("set_preferences", { volume: Number(v) }); break;
       case "mode": this._call("set_preferences", { mode: v }); break;
       case "fridge": this._call("set_preferences", { fridge: !this._data.fridge }); break;
-      case "start": this._call("start"); break;
+      case "start": this._showSettings = false; this._call("start"); break;
+      case "sug-log": { const g = this._data.suggestion; this._call("log_feeding", { time: g.time, ml: g.ml, breasts: "" }); break; }
+      case "sug-edit": { const g = this._data.suggestion; this._openSheet({ id: null, time: g.time, ml: g.ml, breasts: "" }); break; }
+      case "sug-x": this._call("dismiss_suggestion"); break;
+      case "settings": this._showSettings = !this._showSettings; this._render(); break;
       case "stop": this._call("stop"); break;
       case "new": this._swiped = null; this._openSheet(null); break;
       case "edit":
+        this._hintSeen(true);
         if (this._swiped) { this._swiped = null; this._render(); break; }
         this._openSheet(this._data.log.find((x) => x.id === id));
         break;
@@ -578,6 +699,13 @@ class BottlePilotView extends HTMLElement {
       case "cancel": this._closeSheet(); break;
       case "pick": el.parentElement.scrollTo({ top: Number(v) * ROW_H, behavior: "smooth" }); break;
       case "save": this._saveSheet(); break;
+      case "quick": {
+        const step = MIN_STEP * 60000;
+        const t = new Date(Math.round((Date.now() - Number(v) * 60000) / step) * step);
+        Object.assign(this._sheet, { base: t, h: t.getHours(), mi: t.getMinutes() / MIN_STEP, mi0: -1 });
+        this._renderSheet(true);
+        break;
+      }
       case "delete-sheet": { const sid = this._sheet.id; this._closeSheet(); this._call("delete_feeding", { id: sid }); break; }
       case "breast": {
         const o = this._sheet.order;
@@ -612,7 +740,7 @@ class BottlePilotView extends HTMLElement {
     d.el.style.transform = "";
     this._suppressClick = true;
     setTimeout(() => { this._suppressClick = false; }, 50);
-    if (dx < -40) this._swiped = d.id;
+    if (dx < -40) { this._swiped = d.id; this._hintSeen(true); }
     else if (dx > 30 && this._swiped === d.id) this._swiped = null;
     this._render();
   }
@@ -663,13 +791,31 @@ class BottlePilotCard extends HTMLElement {
 
 customElements.define("bottle-pilot-card", BottlePilotCard);
 
+// One ready-made card per screen (same code as the full card, fixed view).
+const SINGLE_CARDS = {
+  warmer: { tag: "bottle-pilot-warmer-card", name: "BottlePilot Wärmer", description: "Warmer: amount, mode, start and status", rows: 8 },
+  log: { tag: "bottle-pilot-log-card", name: "BottlePilot Protokoll", description: "Feeding log: add, edit and delete feedings", rows: 6 },
+  stats: { tag: "bottle-pilot-stats-card", name: "BottlePilot Statistik", description: "Statistics: today, gaps and next feeding", rows: 6 },
+};
+for (const [view, def] of Object.entries(SINGLE_CARDS)) {
+  customElements.define(def.tag, class extends BottlePilotCard {
+    static getStubConfig() { return {}; }
+    static getConfigForm() { return { schema: [] }; }
+    setConfig(config) { super.setConfig({ ...config, view }); }
+    getCardSize() { return def.rows; }
+  });
+}
+
 class BottlePilotPanel extends HTMLElement {
   connectedCallback() {
     if (!this._view) {
       this.style.display = "block";
-      this.style.minHeight = "100vh";
+      this.style.height = "100vh";
+      this.style.height = "100dvh"; // ignored where unsupported, then 100vh stays
+      this.style.overflow = "hidden";
       this.style.background = "var(--primary-background-color)";
       this._view = document.createElement("bottle-pilot-view");
+      this._view.setAttribute("fill", "");
       this.appendChild(this._view);
       this._ro = new ResizeObserver(() => this._layout());
       this._ro.observe(this);
@@ -707,5 +853,14 @@ window.customCards.push({
   preview: false,
   documentationURL: "https://github.com/BlackBird8018/ha-bottle-pilot",
 });
+for (const def of Object.values(SINGLE_CARDS)) {
+  window.customCards.push({
+    type: def.tag,
+    name: def.name,
+    description: def.description,
+    preview: true,
+    documentationURL: "https://github.com/BlackBird8018/ha-bottle-pilot",
+  });
+}
 
 console.info(`%c BottlePilot ${VERSION} `, "background:#FF9500;color:#fff;border-radius:4px");

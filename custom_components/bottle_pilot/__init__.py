@@ -22,6 +22,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from .const import (
+    ACTION_LOG,
     ACTION_START,
     ACTION_STOP,
     ATTR_BREASTS,
@@ -35,6 +36,7 @@ from .const import (
     DOMAIN,
     SERVICE_DELETE_FEEDING,
     SERVICE_LOG_FEEDING,
+    SERVICE_DISMISS_SUGGESTION,
     SERVICE_SET_PREFERENCES,
     SERVICE_START,
     SERVICE_STOP,
@@ -176,7 +178,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         )
 
     async def handle_stop(call: ServiceCall) -> None:
-        await _coordinator(hass, call.data.get(ATTR_CONFIG_ENTRY_ID)).async_stop()
+        await _coordinator(hass, call.data.get(ATTR_CONFIG_ENTRY_ID)).async_stop(by_user=True)
+
+    async def handle_dismiss(call: ServiceCall) -> None:
+        await _coordinator(hass, call.data.get(ATTR_CONFIG_ENTRY_ID)).async_dismiss_suggestion()
 
     async def handle_prefs(call: ServiceCall) -> None:
         await _coordinator(hass, call.data.get(ATTR_CONFIG_ENTRY_ID)).async_set_preferences(
@@ -205,6 +210,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, SERVICE_START, handle_start, START_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_STOP, handle_stop, STOP_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_PREFERENCES, handle_prefs, PREFS_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_DISMISS_SUGGESTION, handle_dismiss, STOP_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_LOG_FEEDING, handle_log, LOG_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
@@ -226,11 +232,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: BottlePilotConfigEntry) 
     def _on_action(event: Event) -> None:
         action = event.data.get("action")
         if action == ACTION_STOP:
-            hass.async_create_task(coordinator.async_stop())
+            hass.async_create_task(coordinator.async_stop(by_user=True, notify=True))
+        elif action == ACTION_LOG:
+            hass.async_create_task(coordinator.async_accept_suggestion())
         elif action == ACTION_START:
             hass.async_create_task(coordinator.async_start())
 
     entry.async_on_unload(hass.bus.async_listen("mobile_app_notification_action", _on_action))
+    entry.async_on_unload(coordinator.async_watch_plug())
     entry.async_on_unload(
         async_track_time_interval(hass, coordinator.async_check_prewarm, timedelta(minutes=1))
     )

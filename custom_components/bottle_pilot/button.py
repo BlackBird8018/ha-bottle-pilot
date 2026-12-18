@@ -29,4 +29,4 @@ class StartButton(BottlePilotEntity, ButtonEntity):
 
 class StopButton(BottlePilotEntity, ButtonEntity):
     async def async_press(self) -> None:
-        await self.coordinator.async_stop()
+        await self.coordinator.async_stop(by_user=True)

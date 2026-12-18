@@ -253,6 +253,16 @@
           "description": "ID of the entry."
         }
       }
+    },
+    "dismiss_suggestion": {
+      "name": "Dismiss feeding suggestion",
+      "description": "Discards the feeding offered for the log after the bottle was taken out.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Warmer",
+          "description": "Only needed with more than one warmer."
+        }
+      }
     }
   }
 }

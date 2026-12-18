@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "bottle_pilot";
-const VERSION = "0.1.1";
+const VERSION = "0.1.2";
 
 const I18N = {
   en: {
@@ -16,7 +16,7 @@ const I18N = {
     phase_holding: "Keeping warm", phase_done: "Done",
     milk: "Bottle", ready_at: "Ready about {t}", min_left: "about {n} min left", take_out: "Take the bottle out now",
     warm_until: "Warm until {t}", finished: "Finished", from_fridge: "from the fridge", room_temp: "room temperature",
-    bath: "Water bath {t} °C · {p} W", plug: "Plug {p} W", plug_missing: "Plug not reachable", manual: "Switched on by hand at {t}", manual_hint: "Set amount and mode below, the time adjusts.",
+    bath: "Water bath {t} °C · {p} W", plug_missing: "Plug not reachable", manual: "Switched on by hand at {t}", adjust: "Adjust", adjust_done: "Done", manual_hint: "Set amount and mode below, the time adjusts.",
     amount: "Amount", mode: "Mode", express: "Express", precise: "Precise",
     express_hint: "as fast as possible", precise_hint: "37–38 °C, kept warm",
     fridge: "From the fridge", start: "Warm bottle", stop: "Stop", taken_out: "Taken out",
@@ -37,7 +37,7 @@ const I18N = {
     phase_holding: "Warmhalten", phase_done: "Fertig",
     milk: "Fläschchen", ready_at: "Fertig ca. {t}", min_left: "noch etwa {n} Minuten", take_out: "Jetzt herausnehmen",
     warm_until: "Warm bis {t}", finished: "Fertig", from_fridge: "aus dem Kühlschrank", room_temp: "Raumtemperatur",
-    bath: "Wasserbad {t} °C · {p} W", plug: "Steckdose {p} W", plug_missing: "Steckdose nicht erreichbar", manual: "Von Hand eingeschaltet um {t}", manual_hint: "Menge und Modus unten anpassen, die Zeit rechnet sich neu.",
+    bath: "Wasserbad {t} °C · {p} W", plug_missing: "Steckdose nicht erreichbar", manual: "Von Hand eingeschaltet um {t}", adjust: "Anpassen", adjust_done: "Fertig", manual_hint: "Menge und Modus unten anpassen, die Zeit rechnet sich neu.",
     amount: "Menge", mode: "Modus", express: "Express", precise: "Präzise",
     express_hint: "so schnell wie möglich", precise_hint: "37–38 °C, warmhalten",
     fridge: "Aus dem Kühlschrank", start: "Fläschchen wärmen", stop: "Stoppen", taken_out: "Herausgenommen",
@@ -63,6 +63,8 @@ const ICONS = {
 const VIEWS = ["warmer", "log", "stats"];
 const ROW_H = 44;
 const MIN_STEP = 5; // minute resolution of the time wheel
+const NIGHT_FROM = 20; // night mode from 20:00 …
+const NIGHT_UNTIL = 7; // … until 07:00
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pad = (n) => String(n).padStart(2, "0");
@@ -76,7 +78,12 @@ const STYLE = `
  --bp-fill:rgba(120,120,128,0.14);--bp-blue:#007AFF;--bp-orange:#FF9500;--bp-orange-text:#B25000;--bp-red:#FF3B30;--bp-green:#34C759;
  --bp-chip:#FFE7D1;--bp-chip-text:#7A3E00;--bp-off:#8A8A8E;
  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,sans-serif;color:var(--bp-text)}
-:host([dark]){--bp-orange-text:#FF9F0A;--bp-chip:rgba(255,149,0,0.22);--bp-chip-text:#FFD4A8;--bp-off:#98989D;--bp-blue:#0A84FF}
+:host([night]){--bp-bg:#0D0A08;--bp-card:#1A1410;--bp-text:#E9DCCB;--bp-sub:#9D8C7A;--bp-sep:#2C231C;
+ --bp-fill:rgba(210,160,110,0.12);--bp-blue:#D08A45;--bp-orange:#C9782A;--bp-orange-text:#C9782A;--bp-red:#A8432F;--bp-green:#7E9E62;
+ --bp-chip:rgba(201,120,42,0.22);--bp-chip-text:#E9C9A2;--bp-off:#7D6E60;--bp-ic-bg:rgba(201,120,42,0.16)}
+:host([night]) .big{color:#F3E6D6}
+:host([night]) .seg button[aria-pressed=true]{box-shadow:none}
+:host([dark]:not([night])){--bp-orange-text:#FF9F0A;--bp-chip:rgba(255,149,0,0.22);--bp-chip-text:#FFD4A8;--bp-off:#98989D;--bp-blue:#0A84FF}
 *{box-sizing:border-box}
 button{font:inherit;cursor:pointer;color:inherit}
 button:disabled{opacity:.45;cursor:default}
@@ -101,6 +108,8 @@ h2{margin:0 4px;font-size:22px;font-weight:700}
 .ring{position:relative;width:132px;height:132px;flex:none}
 .ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ring .v{font-size:30px;font-weight:600;letter-spacing:-.5px}
+.ring .bottle{color:var(--bp-orange-text);opacity:.9}
+.link{border:0;background:none;padding:0;color:var(--bp-blue);font-size:15px;font-weight:500;align-self:flex-start}
 .phase{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
 .head{font-size:20px;font-weight:600;line-height:1.2}
 .seg{display:grid;gap:2px;background:var(--bp-fill);border-radius:10px;padding:2px}
@@ -118,7 +127,7 @@ h2{margin:0 4px;font-size:22px;font-weight:700}
 .big{border:0;border-radius:14px;min-height:54px;color:#fff;font-size:17px;font-weight:600;background:var(--bp-orange-text)}
 .big.stop{background:var(--bp-red)}.big.blue{background:var(--bp-blue)}
 .info{flex-direction:row;align-items:center;gap:12px;padding:14px 16px}
-.info .ic{width:36px;height:36px;border-radius:10px;background:rgba(0,122,255,.12);color:var(--bp-blue);display:flex;align-items:center;justify-content:center;flex:none}
+.info .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-ic-bg,rgba(0,122,255,.12));color:var(--bp-blue);display:flex;align-items:center;justify-content:center;flex:none}
 .list{background:var(--bp-card);border-radius:14px;overflow:hidden}
 .item{position:relative;display:flex;border-top:1px solid var(--bp-sep);touch-action:pan-y;overflow:hidden}
 .item:first-child{border-top:0}
@@ -213,11 +222,15 @@ class BottlePilotView extends HTMLElement {
   }
 
   connectedCallback() {
+    this._updateNight();
+    if (!this._nightTimer) this._nightTimer = setInterval(() => this._updateNight(), 60000);
     if (this._hass && !this._unsub && !this._subscribing) this._subscribe();
     this._render();
   }
 
   disconnectedCallback() {
+    clearInterval(this._nightTimer);
+    this._nightTimer = null;
     if (this._unsub) { this._unsub.then((u) => u()).catch(() => {}); this._unsub = null; }
   }
 
@@ -342,6 +355,21 @@ class BottlePilotView extends HTMLElement {
     if (e.cancelable) e.preventDefault();
   }
 
+  // The row hint is shown until the rows have been used once.
+  _hintSeen(set = false) {
+    const key = "bottle-pilot-hint-seen";
+    try {
+      if (set) localStorage.setItem(key, "1");
+      return localStorage.getItem(key) === "1";
+    } catch (_e) { return set; }
+  }
+
+  // Night mode: warm, dimmed colours in the evening and at night.
+  _updateNight() {
+    const h = new Date().getHours();
+    this.toggleAttribute("night", h >= NIGHT_FROM || h < NIGHT_UNTIL);
+  }
+
   _fmtTime(iso) { return iso ? hm(new Date(iso)) : "–"; }
 
   _num(v, digits = 1) {
@@ -375,7 +403,9 @@ class BottlePilotView extends HTMLElement {
     }
     const plugLine = !w.plug_available ? this._t("plug_missing")
       : run ? this._t("bath", { t: this._num(w.bath), p: this._num(w.power, 0) })
-      : this._t("plug", { p: this._num(w.power, 0) });
+      : "";
+    // one-tap start: settings stay folded away unless asked for (or a hand-started run needs them)
+    const showSettings = this._showSettings || (run && w.manual);
     // settings stay editable during a run: the integration recalculates it
     const dis = "";
     const n = d.volumes.length;
@@ -392,13 +422,15 @@ class BottlePilotView extends HTMLElement {
             <circle cx="66" cy="66" r="56" fill="none" stroke="var(--bp-chip)" stroke-width="12"/>
             <circle cx="66" cy="66" r="56" fill="none" stroke="${color}" stroke-opacity="${frac > 0 ? 1 : 0}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * frac).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 66 66)"/>
           </svg>
-          <div class="c"><span class="v">${run ? `≈${this._num(w.bottle)}°` : "–"}</span><span class="sub">${this._t("milk")}</span></div>
+          <div class="c">${run ? `<span class="v">≈${this._num(w.bottle)}°</span><span class="sub">${this._t("milk")}</span>`
+            : `<svg class="bottle" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.warmer}</svg>`}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
           <span class="phase" style="color:${phase === "idle" || phase === "done" ? "var(--bp-sub)" : phase === "ready" || phase === "holding" ? "var(--bp-green)" : "var(--bp-orange-text)"}">${this._t(`phase_${phase}`)}</span>
           <span class="head">${esc(headline)}</span>
-          <span class="sub" style="font-size:14px">${esc(sub)}</span>
-          <span class="sub">${esc(plugLine)}</span>
+          ${sub ? `<span class="sub" style="font-size:14px">${esc(sub)}</span>` : ""}
+          ${plugLine ? `<span class="sub">${esc(plugLine)}</span>` : ""}
+          ${run && w.manual ? "" : `<button class="link" data-a="settings" aria-expanded="${!!showSettings}">${this._t(showSettings ? "adjust_done" : "adjust")}</button>`}
         </div>
       </div>
       ${run && w.manual ? `<div class="card info">
@@ -408,7 +440,7 @@ class BottlePilotView extends HTMLElement {
           <span class="sub">${this._t("manual_hint")}</span>
         </div>
       </div>` : ""}
-      <div class="card">
+      ${showSettings ? `<div class="card">
         <div style="display:flex;flex-direction:column;gap:8px">
           <span class="sub">${this._t("amount")}</span>
           <div class="seg" style="grid-template-columns:repeat(${n},minmax(0,1fr))">
@@ -425,7 +457,7 @@ class BottlePilotView extends HTMLElement {
           <span style="font-size:16px">${this._t("fridge")}</span>
           <button class="toggle" role="switch" aria-label="${this._t("fridge")}" aria-checked="${d.fridge}" data-a="fridge" ${dis}><i></i></button>
         </div>
-      </div>
+      </div>` : ""}
       ${run
         ? `<button class="big stop" data-a="stop">${stopLabel}</button>`
         : `<button class="big" data-a="start" ${w.plug_available ? "" : "disabled"}>${this._t("start")}</button>`}
@@ -440,6 +472,7 @@ class BottlePilotView extends HTMLElement {
 
   _dots(breasts) {
     if (!this._data.nursing) return "";
+    if (!breasts) return `<span class="dots"></span>`; // not nursed: nothing to show
     return `<span class="dots">${["L", "R"].map((k) => {
       const i = breasts.indexOf(k);
       return `<span class="dot ${i >= 0 ? "on" : ""} ${i === 0 ? "first" : ""}">${k}</span>`;
@@ -477,7 +510,7 @@ class BottlePilotView extends HTMLElement {
             </button>
             <button class="del" data-a="delete" data-id="${esc(e.id)}" tabindex="${this._swiped === e.id ? 0 : -1}">${this._t("delete")}</button>
           </div>`).join("")}</div>
-        ${first ? `<span class="sub" style="padding:0 16px;font-size:12px">${this._t("hint_rows")}</span>` : ""}
+        ${first && !this._hintSeen() ? `<span class="sub" style="padding:0 16px;font-size:12px">${this._t("hint_rows")}</span>` : ""}
       </div>`;
       first = false;
     }
@@ -631,10 +664,12 @@ class BottlePilotView extends HTMLElement {
       case "volume": this._call("set_preferences", { volume: Number(v) }); break;
       case "mode": this._call("set_preferences", { mode: v }); break;
       case "fridge": this._call("set_preferences", { fridge: !this._data.fridge }); break;
-      case "start": this._call("start"); break;
+      case "start": this._showSettings = false; this._call("start"); break;
+      case "settings": this._showSettings = !this._showSettings; this._render(); break;
       case "stop": this._call("stop"); break;
       case "new": this._swiped = null; this._openSheet(null); break;
       case "edit":
+        this._hintSeen(true);
         if (this._swiped) { this._swiped = null; this._render(); break; }
         this._openSheet(this._data.log.find((x) => x.id === id));
         break;
@@ -684,7 +719,7 @@ class BottlePilotView extends HTMLElement {
     d.el.style.transform = "";
     this._suppressClick = true;
     setTimeout(() => { this._suppressClick = false; }, 50);
-    if (dx < -40) this._swiped = d.id;
+    if (dx < -40) { this._swiped = d.id; this._hintSeen(true); }
     else if (dx > 30 && this._swiped === d.id) this._swiped = null;
     this._render();
   }

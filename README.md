@@ -97,6 +97,14 @@ type: custom:bottle-pilot-card
 view: all   # all | warmer | log | stats
 ```
 
+- **Single cards:** each screen is also its own ready-made card in the card picker
+  (*BottlePilot Wärmer*, *BottlePilot Protokoll*, *BottlePilot Statistik*). They share the
+  code of the full card, so every update reaches them too.
+
+```yaml
+type: custom:bottle-pilot-stats-card   # or bottle-pilot-warmer-card, bottle-pilot-log-card
+```
+
 ## Actions
 
 `bottle_pilot.start`, `bottle_pilot.stop`, `bottle_pilot.set_preferences`,

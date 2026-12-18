@@ -735,6 +735,21 @@ class BottlePilotCard extends HTMLElement {
 
 customElements.define("bottle-pilot-card", BottlePilotCard);
 
+// One ready-made card per screen (same code as the full card, fixed view).
+const SINGLE_CARDS = {
+  warmer: { tag: "bottle-pilot-warmer-card", name: "BottlePilot Wärmer", description: "Warmer: amount, mode, start and status", rows: 8 },
+  log: { tag: "bottle-pilot-log-card", name: "BottlePilot Protokoll", description: "Feeding log: add, edit and delete feedings", rows: 6 },
+  stats: { tag: "bottle-pilot-stats-card", name: "BottlePilot Statistik", description: "Statistics: today, gaps and next feeding", rows: 6 },
+};
+for (const [view, def] of Object.entries(SINGLE_CARDS)) {
+  customElements.define(def.tag, class extends BottlePilotCard {
+    static getStubConfig() { return {}; }
+    static getConfigForm() { return { schema: [] }; }
+    setConfig(config) { super.setConfig({ ...config, view }); }
+    getCardSize() { return def.rows; }
+  });
+}
+
 class BottlePilotPanel extends HTMLElement {
   connectedCallback() {
     if (!this._view) {
@@ -782,5 +797,14 @@ window.customCards.push({
   preview: false,
   documentationURL: "https://github.com/BlackBird8018/ha-bottle-pilot",
 });
+for (const def of Object.values(SINGLE_CARDS)) {
+  window.customCards.push({
+    type: def.tag,
+    name: def.name,
+    description: def.description,
+    preview: true,
+    documentationURL: "https://github.com/BlackBird8018/ha-bottle-pilot",
+  });
+}
 
 console.info(`%c BottlePilot ${VERSION} `, "background:#FF9500;color:#fff;border-radius:4px");

@@ -36,6 +36,10 @@ DEFAULT_KNOB_CUTOFF = 49.0  # bath temperature at the NUK cut-off, knob on "Baby
 DEFAULT_PREWARM_MINUTES = 0  # 0 = off
 
 TICK = timedelta(seconds=5)
+# a plug switched on within this many seconds of our own command is ours
+OWN_SWITCH_GRACE = 10.0
+# a plug switched on by hand longer ago than this is not taken over
+MAX_ADOPT_AGE = timedelta(minutes=10)
 STORAGE_VERSION = 1
 LOG_KEEP_DAYS = 120
 

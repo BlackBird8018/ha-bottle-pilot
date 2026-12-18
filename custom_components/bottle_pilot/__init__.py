@@ -231,6 +231,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BottlePilotConfigEntry) 
             hass.async_create_task(coordinator.async_start())
 
     entry.async_on_unload(hass.bus.async_listen("mobile_app_notification_action", _on_action))
+    entry.async_on_unload(coordinator.async_watch_plug())
     entry.async_on_unload(
         async_track_time_interval(hass, coordinator.async_check_prewarm, timedelta(minutes=1))
     )

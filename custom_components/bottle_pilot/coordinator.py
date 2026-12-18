@@ -13,9 +13,9 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event as HassEvent, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -49,6 +49,8 @@ from .const import (
     LOG_KEEP_DAYS,
     MAX_HOLD_MINUTES,
     STORAGE_VERSION,
+    MAX_ADOPT_AGE,
+    OWN_SWITCH_GRACE,
     TICK,
 )
 from .feeding import Feeding, clean_breasts, predict_next, summary
@@ -113,6 +115,10 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._eta_at: float = 0.0
         self._unsub_tick: CALLBACK_TYPE | None = None
         self._prewarm_sent_for: str | None = None
+        # set when the plug was switched on by hand and BottlePilot took over
+        self.manual: bool = False
+        # plug readings of the current run, replayed when its settings change
+        self._samples: list[tuple[float, float | None, bool, float | None]] = []
 
     # ---- configuration -------------------------------------------------
     @property
@@ -207,10 +213,51 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.mode = Mode(mode)
         if fridge is not None:
             self.fridge = bool(fridge)
+        if self.run is not None and (volume, mode, fridge) != (None, None, None):
+            self._rebuild_run()
         await self._async_save()
         self._push()
 
     # ---- warming -------------------------------------------------------
+    def _run_config(self, room: float | None = None, bath: float | None = None) -> RunConfig:
+        conf = self.conf
+        if room is None:
+            room = _float_state(self.hass, conf.get(CONF_ROOM_TEMPERATURE))
+        if room is None:
+            room = float(conf.get(CONF_ROOM_DEFAULT, DEFAULT_ROOM))
+        if bath is None:
+            bath = _float_state(self.hass, conf.get(CONF_BATH_TEMPERATURE))
+        start_bottle = float(conf.get(CONF_FRIDGE_TEMPERATURE, DEFAULT_FRIDGE)) if self.fridge else room
+        hold = min(MAX_HOLD_MINUTES, int(conf.get(CONF_HOLD_MINUTES, DEFAULT_HOLD_MINUTES)))
+        return RunConfig(
+            ml=float(self.volume),
+            mode=self.mode,
+            start_bottle=start_bottle,
+            start_bath=bath if bath is not None else room,
+            room=room,
+            target=float(conf.get(CONF_TARGET, DEFAULT_TARGET)),
+            express_peak=float(conf.get(CONF_EXPRESS_PEAK, DEFAULT_EXPRESS_PEAK)),
+            hold_s=hold * 60.0,
+            knob_cutoff=float(conf.get(CONF_KNOB_CUTOFF, DEFAULT_KNOB_CUTOFF)),
+        )
+
+    def _begin(self, started: datetime) -> None:
+        self.run = WarmRun(self._run_config())
+        self.last_phase = Phase.HEATING
+        self._run_started = started
+        self._samples = []
+        self._last_mono = time.monotonic()
+        self._plug_lost_since = None
+
+    async def _async_running(self) -> None:
+        assert self.run is not None
+        self._eta_s = self.run.eta()
+        self._eta_at = time.monotonic()
+        await self._async_save()
+        self._stop_ticking()
+        self._unsub_tick = async_track_time_interval(self.hass, self._async_tick, TICK)
+        self._push()
+
     async def async_start(
         self, volume: int | None = None, mode: str | None = None, fridge: bool | None = None
     ) -> None:
@@ -222,35 +269,60 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="plug_unavailable"
             )
-        conf = self.conf
-        room = _float_state(self.hass, conf.get(CONF_ROOM_TEMPERATURE))
-        if room is None:
-            room = float(conf.get(CONF_ROOM_DEFAULT, DEFAULT_ROOM))
-        bath = _float_state(self.hass, conf.get(CONF_BATH_TEMPERATURE))
-        start_bottle = float(conf.get(CONF_FRIDGE_TEMPERATURE, DEFAULT_FRIDGE)) if self.fridge else room
-        hold = min(MAX_HOLD_MINUTES, int(conf.get(CONF_HOLD_MINUTES, DEFAULT_HOLD_MINUTES)))
-        cfg = RunConfig(
-            ml=float(self.volume),
-            mode=self.mode,
-            start_bottle=start_bottle,
-            start_bath=bath if bath is not None else room,
-            room=room,
-            target=float(conf.get(CONF_TARGET, DEFAULT_TARGET)),
-            express_peak=float(conf.get(CONF_EXPRESS_PEAK, DEFAULT_EXPRESS_PEAK)),
-            hold_s=hold * 60.0,
-            knob_cutoff=float(conf.get(CONF_KNOB_CUTOFF, DEFAULT_KNOB_CUTOFF)),
-        )
-        self.run = WarmRun(cfg)
-        self.last_phase = Phase.HEATING
-        self._run_started = dt_util.utcnow()
-        self._last_mono = time.monotonic()
-        self._plug_lost_since = None
-        self._eta_s = self.run.eta()
-        self._eta_at = self._last_mono
+        self.manual = False
+        self._begin(dt_util.utcnow())
         await self._async_plug(True)
-        await self._async_save()
-        self._unsub_tick = async_track_time_interval(self.hass, self._async_tick, TICK)
-        self._push()
+        await self._async_running()
+
+    @callback
+    def async_watch_plug(self) -> CALLBACK_TYPE:
+        """Take over runs started by switching the plug on by hand."""
+
+        @callback
+        def _changed(event: HassEvent[EventStateChangedData]) -> None:
+            old, new = event.data["old_state"], event.data["new_state"]
+            if old is None or new is None or old.state != "off" or new.state != STATE_ON:
+                return
+            if self.run is not None or time.monotonic() - self._last_cmd < OWN_SWITCH_GRACE:
+                return
+            self.hass.async_create_task(self.async_adopt(new.last_changed))
+
+        return async_track_state_change_event(self.hass, [self.conf[CONF_SWITCH]], _changed)
+
+    async def async_adopt(self, since: datetime) -> None:
+        """Treat a plug switched on by hand as a run with the current settings."""
+        plug_on, _ = self._plug_state()
+        if self.run is not None or not plug_on:
+            return
+        elapsed = (dt_util.utcnow() - since).total_seconds()
+        if elapsed > MAX_ADOPT_AGE.total_seconds():
+            return
+        self.manual = True
+        self._begin(since)
+        # catch up on the seconds before we noticed, with the power the heater draws
+        run = self.run
+        step = TICK.total_seconds()
+        while elapsed > 0.5 and run.phase == Phase.HEATING:
+            dt = min(step, elapsed)
+            sample = (dt, run.params.power_at(run.bath), True, None)
+            self._samples.append(sample)
+            run.tick(*sample)
+            elapsed -= dt
+        await self._async_running()
+
+    def _rebuild_run(self) -> None:
+        """Settings of a running run changed: replay its readings with the new settings."""
+        old = self.run
+        if old is None:
+            return
+        run = WarmRun(self._run_config(room=old.cfg.room, bath=old.cfg.start_bath))
+        for sample in self._samples:
+            run.tick(*sample)
+        run.sent |= old.sent  # never repeat a notification
+        self.run = run
+        self.last_phase = run.phase
+        self._eta_s = run.eta()
+        self._eta_at = time.monotonic()
 
     def _stop_ticking(self) -> None:
         if self._unsub_tick:
@@ -260,6 +332,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_stop(self, final_phase: Phase = Phase.IDLE) -> None:
         self._stop_ticking()
         self.run = None
+        self.manual = False
+        self._samples = []
         self.last_phase = final_phase
         self._eta_s = None
         await self._async_plug(False)
@@ -289,7 +363,9 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
 
         bath = _float_state(self.hass, self.conf.get(CONF_BATH_TEMPERATURE))
-        events = run.tick(dt, power, plug_on, bath)
+        sample = (dt, power, plug_on, bath)
+        self._samples.append(sample)
+        events = run.tick(*sample)
         if run.want_on != plug_on:
             await self._async_plug(run.want_on)
         if mono - self._eta_at >= ETA_EVERY:
@@ -455,6 +531,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             warmer.update(
                 ml=int(run.cfg.ml),
                 mode=run.cfg.mode.value,
+                manual=self.manual,
                 bottle=round(run.bottle, 1),
                 bath=round(run.bath, 1),
                 progress=round(run.progress, 3),

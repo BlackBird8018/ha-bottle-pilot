@@ -5,6 +5,8 @@
 
 from datetime import timedelta
 
+import pytest
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -107,3 +109,45 @@ async def test_restart_during_run_switches_off(hass: HomeAssistant, config_entry
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get(PLUG).state == "off"
+
+
+async def test_plug_switched_on_by_hand_is_taken_over(hass: HomeAssistant, setup_entry, plug) -> None:
+    coordinator = setup_entry.runtime_data
+    coordinator._last_cmd = 0.0  # no own command recently
+    await hass.services.async_call(DOMAIN, "set_preferences", {"volume": 60, "mode": "precise"}, blocking=True)
+    hass.states.async_set(PLUG, "on")
+    hass.states.async_set(POWER, "110", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+
+    run = coordinator.run
+    assert run is not None and coordinator.manual
+    snap = coordinator.snapshot()["warmer"]
+    assert snap["manual"] is True and snap["ml"] == 60 and snap["mode"] == "precise"
+    assert snap["started"] is not None
+
+    # the user picks the real amount afterwards: the run is recalculated
+    now = dt_util.utcnow()
+    for i in range(1, 7):
+        coordinator._last_mono -= 5
+        async_fire_time_changed(hass, now + timedelta(seconds=5 * i))
+        await hass.async_block_till_done()
+    eta_60 = coordinator._eta_s
+    await hass.services.async_call(DOMAIN, "set_preferences", {"volume": 120, "mode": "express"}, blocking=True)
+    assert coordinator.run.cfg.ml == 120 and coordinator.run.cfg.mode == "express"
+    assert coordinator.run.t == pytest.approx(run.t)
+    assert coordinator.manual and coordinator._eta_s != eta_60
+
+    # switched off by hand: the run ends
+    hass.states.async_set(PLUG, "off")
+    coordinator._last_cmd = 0.0
+    coordinator._last_mono -= 30
+    async_fire_time_changed(hass, now + timedelta(seconds=60))
+    await hass.async_block_till_done()
+    assert coordinator.run is None and not coordinator.manual
+
+
+async def test_own_start_is_not_taken_over_twice(hass: HomeAssistant, setup_entry, plug) -> None:
+    coordinator = setup_entry.runtime_data
+    await hass.services.async_call(DOMAIN, "start", {"volume": 90}, blocking=True)
+    await hass.async_block_till_done()
+    assert coordinator.run is not None and not coordinator.manual

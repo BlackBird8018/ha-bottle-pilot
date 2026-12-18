@@ -16,7 +16,7 @@ const I18N = {
     phase_holding: "Keeping warm", phase_done: "Done",
     milk: "Bottle", ready_at: "Ready about {t}", min_left: "about {n} min left", take_out: "Take the bottle out now",
     warm_until: "Warm until {t}", finished: "Finished", from_fridge: "from the fridge", room_temp: "room temperature",
-    bath: "Water bath {t} °C · {p} W", plug: "Plug {p} W", plug_missing: "Plug not reachable",
+    bath: "Water bath {t} °C · {p} W", plug: "Plug {p} W", plug_missing: "Plug not reachable", manual: "Switched on by hand at {t}", manual_hint: "Set amount and mode below, the time adjusts.",
     amount: "Amount", mode: "Mode", express: "Express", precise: "Precise",
     express_hint: "as fast as possible", precise_hint: "37–38 °C, kept warm",
     fridge: "From the fridge", start: "Warm bottle", stop: "Stop", taken_out: "Taken out",
@@ -37,7 +37,7 @@ const I18N = {
     phase_holding: "Warmhalten", phase_done: "Fertig",
     milk: "Fläschchen", ready_at: "Fertig ca. {t}", min_left: "noch etwa {n} Minuten", take_out: "Jetzt herausnehmen",
     warm_until: "Warm bis {t}", finished: "Fertig", from_fridge: "aus dem Kühlschrank", room_temp: "Raumtemperatur",
-    bath: "Wasserbad {t} °C · {p} W", plug: "Steckdose {p} W", plug_missing: "Steckdose nicht erreichbar",
+    bath: "Wasserbad {t} °C · {p} W", plug: "Steckdose {p} W", plug_missing: "Steckdose nicht erreichbar", manual: "Von Hand eingeschaltet um {t}", manual_hint: "Menge und Modus unten anpassen, die Zeit rechnet sich neu.",
     amount: "Menge", mode: "Modus", express: "Express", precise: "Präzise",
     express_hint: "so schnell wie möglich", precise_hint: "37–38 °C, warmhalten",
     fridge: "Aus dem Kühlschrank", start: "Fläschchen wärmen", stop: "Stoppen", taken_out: "Herausgenommen",
@@ -376,7 +376,8 @@ class BottlePilotView extends HTMLElement {
     const plugLine = !w.plug_available ? this._t("plug_missing")
       : run ? this._t("bath", { t: this._num(w.bath), p: this._num(w.power, 0) })
       : this._t("plug", { p: this._num(w.power, 0) });
-    const dis = run ? "disabled" : "";
+    // settings stay editable during a run: the integration recalculates it
+    const dis = "";
     const n = d.volumes.length;
     const stats = d.stats;
     let nextLine = this._t("no_prediction"), nextSub = "";
@@ -400,17 +401,24 @@ class BottlePilotView extends HTMLElement {
           <span class="sub">${esc(plugLine)}</span>
         </div>
       </div>
+      ${run && w.manual ? `<div class="card info">
+        <div class="ic" style="background:rgba(255,149,0,.15);color:var(--bp-orange-text)">${icon("warmer", 20)}</div>
+        <div style="display:flex;flex-direction:column;gap:2px;flex:1">
+          <span style="font-size:15px;font-weight:600">${esc(this._t("manual", { t: this._fmtTime(w.started) }))}</span>
+          <span class="sub">${this._t("manual_hint")}</span>
+        </div>
+      </div>` : ""}
       <div class="card">
         <div style="display:flex;flex-direction:column;gap:8px">
           <span class="sub">${this._t("amount")}</span>
           <div class="seg" style="grid-template-columns:repeat(${n},minmax(0,1fr))">
-            ${d.volumes.map((v) => `<button data-a="volume" data-v="${v}" aria-pressed="${d.volume === v}" ${dis}>${v} ml</button>`).join("")}
+            ${d.volumes.map((v) => `<button data-a="volume" data-v="${v}" aria-pressed="${(run ? w.ml : d.volume) === v}" ${dis}>${v} ml</button>`).join("")}
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px">
           <span class="sub">${this._t("mode")}</span>
           <div class="modes">
-            ${["express", "precise"].map((m) => `<button data-a="mode" data-v="${m}" aria-pressed="${d.mode === m}" ${dis}><b>${this._t(m)}</b><span>${this._t(`${m}_hint`)}</span></button>`).join("")}
+            ${["express", "precise"].map((m) => `<button data-a="mode" data-v="${m}" aria-pressed="${(run ? w.mode : d.mode) === m}" ${dis}><b>${this._t(m)}</b><span>${this._t(`${m}_hint`)}</span></button>`).join("")}
           </div>
         </div>
         <div class="row" style="border-top:1px solid var(--bp-sep);padding-top:12px">

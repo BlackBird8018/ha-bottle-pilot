@@ -61,7 +61,7 @@ you roughly when the next feeding is due.
 - **Which side next?** If you nurse, BottlePilot suggests the side to start with.
 - The amount per day over the last 7 days.
 
-### Looks at home on phone, iPad and Mac
+### Looks at home on phone, tablet or computer
 
 Clean, in the style of Apple's apps, with a dimmed warm night look that follows the dark
 mode of your phone or Home Assistant. Tabs on the phone, three columns on a larger screen.
@@ -69,7 +69,7 @@ mode of your phone or Home Assistant. Tabs on the phone, three columns on a larg
 ## What you need
 
 - A water-bath bottle warmer. BottlePilot was developed with the **NUK Thermo 3in1**.
-  Leave its knob on *Babyflasche*.
+  Leave its knob on *Babybottle*.
 - A **smart plug with power metering**, set to report power as often as possible
   (every 5–10 s).
 - **Optional:** a thermometer in the warmer's water bath and/or a room thermometer.

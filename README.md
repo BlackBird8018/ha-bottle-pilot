@@ -36,6 +36,10 @@ you roughly when the next feeding is due.
   | **Precise** | you're not in a hurry | Brings the bottle to 37–38 °C without overshooting, pushes *Bottle is ready* and keeps it warm (40 minutes by default, adjustable up to 60). |
   | **Express** | the baby is already crying | Heats as fast as possible, pushes *Take the bottle out* at 37 °C and warns you if it gets too warm. |
 
+- **Change your mind mid-run.** Started *Precise* and now the baby is crying? Tap
+  *Faster: switch to Express*. BottlePilot keeps everything it has measured, heats on
+  (or switches the heater on again) and sends the *Take the bottle out* push instead.
+  You can switch amount, mode and fridge at any time under *Adjust*.
 - **You always see where it stands:** a progress ring, the estimated bottle temperature
   and when it will be ready.
 - **Already switched the plug on by hand?** BottlePilot notices it and takes over the run

@@ -143,3 +143,71 @@ def test_model_matches_calibration_runs(ml):
             t37 = (k + 1) * 5
     assert peak == pytest.approx(run["peak"], abs=0.8)
     assert t37 == pytest.approx(run["t37"], abs=45)
+
+
+def run_until(cfg, until, switch=None, at=None, minutes=60):
+    """Closed loop; optionally switch the mode at `at` seconds."""
+    plant = m.WarmRun(cfg)
+    ctl = m.WarmRun(cfg)
+    plug, events, peak = True, [], plant.bottle
+    for k in range(int(minutes * 60 / 5)):
+        if switch is not None and k * 5 == at:
+            events += [(k * 5, e) for e in ctl.set_mode(switch)]
+            plug = ctl.want_on
+        power = m.nuk_power(plant.bath, cfg.knob_cutoff, plant.params) if plug else 0.0
+        plant._physics(5, power)
+        events += [(k * 5, e) for e in ctl.tick(5, power, plug)]
+        plug = ctl.want_on
+        peak = max(peak, plant.bottle)
+        if until(ctl, k * 5):
+            break
+    return ctl, plant, events, peak
+
+
+BASE = dict(ml=90, start_bottle=21.0, start_bath=21.0, room=21.0)
+
+
+def ready_time(events):
+    return next(t for t, e in events if e == m.Event.READY)
+
+
+def test_switch_to_express_while_heating_is_faster():
+    _, _, ev_p, _ = run_until(m.RunConfig(mode=m.Mode.PRECISE, **BASE), lambda c, t: c.ready_at is not None)
+    ctl, _, ev_s, _ = run_until(
+        m.RunConfig(mode=m.Mode.PRECISE, **BASE), lambda c, t: c.ready_at is not None,
+        switch=m.Mode.EXPRESS, at=60,
+    )
+    assert ctl.cfg.mode == m.Mode.EXPRESS
+    assert ctl.phase == m.Phase.READY
+    assert ready_time(ev_s) < ready_time(ev_p)
+
+
+def test_switch_to_express_after_precise_cut_heats_again():
+    cfg = m.RunConfig(mode=m.Mode.PRECISE, **BASE)
+    probe, *_ = run_until(cfg, lambda c, t: c.phase == m.Phase.EQUALIZING)
+    cut = int(probe.t)
+    _, _, ev_p, _ = run_until(cfg, lambda c, t: c.ready_at is not None)
+    ctl, _, ev_s, _ = run_until(
+        cfg, lambda c, t: c.ready_at is not None, switch=m.Mode.EXPRESS, at=cut + 30
+    )
+    assert ctl.cut_at > cut  # heater was switched on again
+    assert ready_time(ev_s) < ready_time(ev_p)
+    assert [e for _, e in ev_s].count(m.Event.READY) == 1
+
+
+def test_switch_to_express_while_kept_warm_says_take_out():
+    cfg = m.RunConfig(mode=m.Mode.PRECISE, **BASE)
+    probe, *_ = run_until(cfg, lambda c, t: c.ready_at is not None)
+    at = int(probe.t) + 60
+    ctl, _, ev, _ = run_until(cfg, lambda c, t: t >= at + 5, switch=m.Mode.EXPRESS, at=at)
+    # one push for "ready" (precise), one for "take out" (express)
+    assert [e for _, e in ev].count(m.Event.READY) == 2
+    assert ctl.phase == m.Phase.READY
+    assert ctl.want_on is False
+
+
+def test_switch_back_to_precise_keeps_warm():
+    cfg = m.RunConfig(mode=m.Mode.EXPRESS, **BASE)
+    ctl, *_ = run_until(cfg, lambda c, t: c.phase == m.Phase.READY)
+    assert ctl.set_mode(m.Mode.PRECISE) == []
+    assert ctl.phase == m.Phase.HOLDING

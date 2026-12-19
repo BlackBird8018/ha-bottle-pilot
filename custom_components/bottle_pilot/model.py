@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import copy
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 WATER_J_PER_ML_K = 4.18
@@ -291,6 +291,39 @@ class WarmRun:
             self.want_on = False
         return [e for e in events if e is not None]
 
+    def set_mode(self, mode: Mode) -> list[Event]:
+        """Switch the mode during a run, keeping everything measured so far.
+
+        Precise -> Express (the baby is already crying): a run still heating
+        just heats on to the higher express goal; a run already equalizing
+        switches the heater on again unless the NUK thermostat has cut out; a
+        bottle already being kept warm is ready to take out right away.
+        Express -> Precise: a bottle ready to take out is kept warm instead.
+        """
+        if mode == self.cfg.mode or self.phase == Phase.DONE:
+            return []
+        self.cfg = replace(self.cfg, mode=mode)
+        events: list[Event | None] = []
+        if mode == Mode.EXPRESS:
+            if self.phase in (Phase.HOLDING, Phase.EQUALIZING) and self.bottle >= self.ready_temperature:
+                self.phase = Phase.READY
+                self.ready_at = self.ready_at if self.ready_at is not None else self.t
+                self.pulse_until = None
+                self.want_on = False
+                events.append(self._once(Event.READY))
+            elif self.phase == Phase.HOLDING:
+                # kept warm just below 37 °C: carry on as express
+                self.phase = Phase.EQUALIZING
+                self.ready_at = None
+                self.pulse_until = None
+            if self.phase == Phase.EQUALIZING and not self.nuk_cut and not self._should_cut():
+                self.phase = Phase.HEATING
+                self.cut_at = None
+                self.want_on = True
+        elif self.phase == Phase.READY:
+            self.phase = Phase.HOLDING
+        return [e for e in events if e is not None]
+
     def _cut(self) -> None:
         self.want_on = False
         self.cut_at = self.t
@@ -312,9 +345,11 @@ class WarmRun:
             self.pulse_until = self.t + cfg.pulse_s
 
     def _once(self, event: Event) -> Event | None:
-        if event.value in self.sent:
+        # "ready" means something else per mode (take out / kept warm): one push each
+        key = f"{event.value}:{self.cfg.mode.value}" if event == Event.READY else event.value
+        if key in self.sent:
             return None
-        self.sent.add(event.value)
+        self.sent.add(key)
         return event
 
 

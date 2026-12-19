@@ -254,3 +254,45 @@ async def test_switch_to_express_after_cut_does_not_stop(hass: HomeAssistant, se
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
     await hass.async_block_till_done()
     assert coordinator.run is run
+
+
+async def _warm_run_then_stop(hass, coordinator) -> None:
+    await hass.services.async_call(DOMAIN, "start", {"volume": 90, "mode": "precise"}, blocking=True)
+    run = coordinator.run
+    run.bath, run.bottle, run.plate = 43.0, 35.0, 0.0  # as if it had warmed for a while
+    await hass.services.async_call(DOMAIN, "stop", {}, blocking=True)
+    assert coordinator.run is None
+
+
+async def test_restart_new_bottle_keeps_warm_bath(hass: HomeAssistant, setup_entry, plug, hass_storage) -> None:
+    coordinator = setup_entry.runtime_data
+    await _warm_run_then_stop(hass, coordinator)
+    question = coordinator.snapshot()["leftover"]
+    assert question and question["bottle"] > 34 and question["bath"] > 42
+    assert hass_storage[f"{DOMAIN}.{setup_entry.entry_id}"]["data"]["prefs"]["leftover"]["bath"] == 43.0
+
+    await hass.services.async_call(DOMAIN, "start", {"bottle": "new"}, blocking=True)
+    cfg = coordinator.run.cfg
+    assert cfg.start_bath > 42  # the water is still warm
+    assert cfg.start_bottle == cfg.room  # but the bottle is a new one
+    assert coordinator.snapshot()["leftover"] is None  # no question during a run
+
+
+async def test_restart_same_bottle_and_without_answer(hass: HomeAssistant, setup_entry, plug) -> None:
+    coordinator = setup_entry.runtime_data
+    await _warm_run_then_stop(hass, coordinator)
+    await hass.services.async_call(DOMAIN, "start", {"bottle": "same"}, blocking=True)
+    assert coordinator.run.cfg.start_bottle > 34
+    await _warm_run_then_stop(hass, coordinator)
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)  # button, automation
+    assert coordinator.run.cfg.start_bottle > 34  # never heat a warm bottle as if it were cold
+
+
+async def test_leftover_fades_back_to_room(hass: HomeAssistant, setup_entry, plug) -> None:
+    coordinator = setup_entry.runtime_data
+    await _warm_run_then_stop(hass, coordinator)
+    coordinator.leftover_at -= timedelta(hours=7)
+    assert coordinator.snapshot()["leftover"] is None
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    cfg = coordinator.run.cfg
+    assert cfg.start_bath == cfg.room and cfg.start_bottle == cfg.room

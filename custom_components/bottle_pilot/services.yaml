@@ -25,6 +25,13 @@ start:
     fridge:
       selector:
         boolean:
+    bottle:
+      selector:
+        select:
+          options:
+            - same
+            - new
+          translation_key: bottle
 
 stop:
   fields:

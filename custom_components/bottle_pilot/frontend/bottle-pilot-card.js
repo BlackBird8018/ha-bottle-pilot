@@ -23,7 +23,7 @@ const I18N = {
     same_q: "Same bottle as before?", same_sub: "It is probably still about {t} °C warm.", same_yes: "Same bottle", same_no: "New bottle",
     next_meal: "Next feeding about {a}–{b}", next_meal_title: "Next feeding", next_side: "next side {s}", last_meal: "last {ml} ml at {t}",
     no_prediction: "Prediction after a few entries", left: "left", right: "right",
-    meals_n: "{n}×", per_meal: "avg. {ml} ml", avg_week: "Last 7 days: {n} feedings a day, avg. {ml} ml each",
+    meals_n: "{n}×", per_meal: "avg. {ml} ml", avg_week_title: "Last 7 days:", avg_week: "{n} feedings a day · avg. {ml} ml each",
     new_meal: "New feeding", today: "Today", yesterday: "Yesterday", hint_rows: "Tap to edit, swipe left to delete.",
     empty_log: "No entries yet.", cancel: "Cancel", save: "Save", delete: "Delete", delete_entry: "Delete entry",
     now: "Now", ago: "{n} min ago", entry: "Entry {t}", nursed_hint: "Nursed – tap in order", only_bottle: "Not nursed, bottle only",
@@ -46,7 +46,7 @@ const I18N = {
     same_q: "Dasselbe Fläschchen wie eben?", same_sub: "Es ist vermutlich noch etwa {t} °C warm.", same_yes: "Dasselbe", same_no: "Neues Fläschchen",
     next_meal: "Nächste Mahlzeit ca. {a}–{b}", next_meal_title: "Nächste Mahlzeit", next_side: "nächste Seite {s}", last_meal: "zuletzt {ml} ml um {t}",
     no_prediction: "Vorhersage nach ein paar Einträgen", left: "links", right: "rechts",
-    meals_n: "{n}×", per_meal: "Ø {ml} ml", avg_week: "Letzte 7 Tage: {n} Mahlzeiten am Tag, Ø {ml} ml pro Mahlzeit",
+    meals_n: "{n}×", per_meal: "Ø {ml} ml", avg_week_title: "Letzte 7 Tage:", avg_week: "{n} Mahlzeiten am Tag · Ø {ml} ml pro Mahlzeit",
     new_meal: "Neue Mahlzeit", today: "Heute", yesterday: "Gestern", hint_rows: "Antippen zum Bearbeiten, nach links wischen zum Löschen.",
     empty_log: "Noch keine Einträge.", cancel: "Abbrechen", save: "Sichern", delete: "Löschen", delete_entry: "Eintrag löschen",
     now: "Jetzt", ago: "vor {n} Min.", entry: "Eintrag {t}", nursed_hint: "Gestillt – in der Reihenfolge antippen", only_bottle: "Nicht gestillt, nur Flasche",
@@ -558,16 +558,20 @@ class BottlePilotView extends HTMLElement {
     if (week.length) {
       const all = week.flatMap(([, e]) => e);
       const avg = this._perMeal(all);
-      html += `<span class="sub" style="padding:0 16px;font-size:13px">${esc(this._t("avg_week", { n: this._range(all.length / week.length), ml: avg ?? "–" }))}</span>`;
+      html += `<div class="sub" style="padding:0 16px;font-size:13px;display:flex;flex-direction:column;gap:2px">
+        <span>${this._t("avg_week_title")}</span>
+        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(this._t("avg_week", { n: this._range(all.length / week.length), ml: avg ?? "–" }))}</span>
+      </div>`;
     }
     let first = true;
     for (const [key, entries] of groups) {
       const total = entries.reduce((a, e) => a + e.ml, 0);
       const avg = this._perMeal(entries);
-      const parts = [label(key), `${total} ml`, this._t("meals_n", { n: entries.length })];
-      if (avg != null && entries.length > 1) parts.push(this._t("per_meal", { ml: avg }));
+      const unit = (t) => esc(t).replace(/ ml\b/g, ' <span style="text-transform:none">ml</span>');
+      const parts = [esc(label(key)), unit(`${total} ml`), esc(this._t("meals_n", { n: entries.length }))];
+      if (avg != null && entries.length > 1) parts.push(unit(this._t("per_meal", { ml: avg })));
       html += `<div style="display:flex;flex-direction:column;gap:8px">
-        <span class="cap">${esc(parts.join(" · "))}</span>
+        <span class="cap">${parts.join(" · ")}</span>
         <div class="list">${entries.map((e) => `
           <div class="item ${this._swiped === e.id ? "swiped" : ""}" data-id="${esc(e.id)}">
             <button class="main" data-a="edit" data-id="${esc(e.id)}">

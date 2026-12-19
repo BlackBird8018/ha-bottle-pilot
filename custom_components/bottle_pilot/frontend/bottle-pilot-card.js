@@ -17,7 +17,7 @@ const I18N = {
     milk: "Bottle", ready_at: "Ready about {t}", min_left: "about {n} min left", take_out: "Take the bottle out now",
     warm_until: "Warm until {t}", finished: "Finished", from_fridge: "from the fridge", room_temp: "room temperature",
     bath: "Water bath {t} °C · {p} W", plug_missing: "Plug not reachable", manual: "Switched on by hand at {t}", adjust: "Adjust", adjust_done: "Done", suggest: "Log feeding?", suggest_log: "Log", suggest_edit: "Adjust", dismiss: "Dismiss", manual_hint: "Set amount and mode below, the time adjusts.",
-    amount: "Amount", mode: "Mode", express: "Express", precise: "Precise", go_express: "Faster: switch to Express",
+    amount: "Amount", mode: "Mode", express: "Express", precise: "Precise",
     express_hint: "as fast as possible", precise_hint: "37–38 °C, kept warm",
     fridge: "From the fridge", start: "Warm bottle", stop: "Stop", taken_out: "Taken out",
     next_meal: "Next feeding about {a}–{b}", next_meal_title: "Next feeding", next_side: "next side {s}", last_meal: "last {ml} ml at {t}",
@@ -38,7 +38,7 @@ const I18N = {
     milk: "Fläschchen", ready_at: "Fertig ca. {t}", min_left: "noch etwa {n} Minuten", take_out: "Jetzt herausnehmen",
     warm_until: "Warm bis {t}", finished: "Fertig", from_fridge: "aus dem Kühlschrank", room_temp: "Raumtemperatur",
     bath: "Wasserbad {t} °C · {p} W", plug_missing: "Steckdose nicht erreichbar", manual: "Von Hand eingeschaltet um {t}", adjust: "Anpassen", adjust_done: "Fertig", suggest: "Mahlzeit eintragen?", suggest_log: "Eintragen", suggest_edit: "Anpassen", dismiss: "Verwerfen", manual_hint: "Menge und Modus unten anpassen, die Zeit rechnet sich neu.",
-    amount: "Menge", mode: "Modus", express: "Express", precise: "Präzise", go_express: "Schneller: auf Express umschalten",
+    amount: "Menge", mode: "Modus", express: "Express", precise: "Präzise",
     express_hint: "so schnell wie möglich", precise_hint: "37–38 °C, warmhalten",
     fridge: "Aus dem Kühlschrank", start: "Fläschchen wärmen", stop: "Stoppen", taken_out: "Herausgenommen",
     next_meal: "Nächste Mahlzeit ca. {a}–{b}", next_meal_title: "Nächste Mahlzeit", next_side: "nächste Seite {s}", last_meal: "zuletzt {ml} ml um {t}",
@@ -448,7 +448,6 @@ class BottlePilotView extends HTMLElement {
           <span class="head">${esc(headline)}</span>
           ${sub ? `<span class="sub" style="font-size:14px">${esc(sub)}</span>` : ""}
           ${plugLine ? `<span class="sub">${esc(plugLine)}</span>` : ""}
-          ${run && w.mode === "precise" && (phase === "heating" || phase === "equalizing") ? `<button class="link" data-a="go-express">${this._t("go_express")}</button>` : ""}
           ${run && w.manual ? "" : `<button class="link" data-a="settings" aria-expanded="${!!showSettings}">${this._t(showSettings ? "adjust_done" : "adjust")}</button>`}
         </div>
       </div>
@@ -684,7 +683,6 @@ class BottlePilotView extends HTMLElement {
       case "tab": this._tab = v; this._swiped = null; this._render(); break;
       case "volume": this._call("set_preferences", { volume: Number(v) }); break;
       case "mode": this._call("set_preferences", { mode: v }); break;
-      case "go-express": this._call("set_preferences", { mode: "express" }); break;
       case "fridge": this._call("set_preferences", { fridge: !this._data.fridge }); break;
       case "start": this._showSettings = false; this._call("start"); break;
       case "sug-log": { const g = this._data.suggestion; this._call("log_feeding", { time: g.time, ml: g.ml, breasts: "" }); break; }

@@ -211,3 +211,75 @@ def test_switch_back_to_precise_keeps_warm():
     ctl, *_ = run_until(cfg, lambda c, t: c.phase == m.Phase.READY)
     assert ctl.set_mode(m.Mode.PRECISE) == []
     assert ctl.phase == m.Phase.HOLDING
+
+
+def _hold_pulses(ctl_cfg, plant_params, minutes=60):
+    """Closed loop with a bath probe that lags like the real one (about 20 s)."""
+    plant = m.WarmRun(ctl_cfg, plant_params)
+    ctl = m.WarmRun(ctl_cfg, plant_params)
+    plug, probe, starts, bottles = True, ctl_cfg.start_bath, [], []
+    for k in range(int(minutes * 60 / 5)):
+        power = m.nuk_power(plant.bath, ctl_cfg.knob_cutoff, plant.params) if plug else 0.0
+        plant._physics(5, power)
+        probe += (plant.bath - probe) * 0.22
+        ctl.tick(5, power, plug, round(probe, 1))
+        if ctl.want_on and not plug and ctl.phase == m.Phase.HOLDING:
+            starts.append(k * 5)
+        plug = ctl.want_on
+        if starts:  # after the first pulse: the overshoot of heating up is not the hold's
+            bottles.append(plant.bottle)
+        if ctl.phase == m.Phase.DONE:
+            break
+    return starts, bottles
+
+
+@pytest.mark.parametrize("ml", [30, 90])
+def test_hold_waits_for_the_plate_heat(ml):
+    """19.12.: two pulses 60 s apart drove the bath to 43 °C and the bottle to about 40 °C."""
+    cfg = m.RunConfig(ml=ml, mode=m.Mode.PRECISE, start_bottle=22, start_bath=22, room=22, target=38)
+    plant = m.ThermalParams(p_a=130.4, c_bath=760, loss=0.2, plate_tau=60)
+    starts, bottles = _hold_pulses(cfg, plant)
+    assert starts, "keeping warm needs pulses"
+    assert all(b - a >= cfg.pulse_gap_s for a, b in zip(starts, starts[1:]))
+    assert max(bottles) <= 39.0
+    assert min(bottles) >= 37.3
+
+
+def test_leftover_cools_like_the_measured_night():
+    """19.12. 04:20-06:00: the bath cooled with a time constant of about 55-60 min.
+
+    That was without the bottle; with the bottle left in the model cools more
+    slowly. The estimate may err warm (the next run heats less), never cold.
+    """
+    params = m.ThermalParams(c_bath=760, loss=0.2)
+    lo = m.Leftover(bath=33.1, bottle=33.1, plate=0.0, ml=90)
+    later = lo.cooled(100 * 60, room=23.1, params=params)
+    assert 24.7 <= later.bath <= 27.5  # measured 24.7 after 100 min
+    assert later.matters(23.1)
+    assert not lo.cooled(6 * 3600, room=23.1, params=params).matters(23.1)
+
+
+def _restart(leftover_known):
+    """Plant still warm from a run that was just stopped; the controller only sees the plug."""
+    true = m.ThermalParams(p_a=130.4, c_bath=760, loss=0.2)
+    cfg_plant = m.RunConfig(ml=90, start_bath=43.0, start_bottle=33.0, room=22)
+    plant = m.WarmRun(cfg_plant, true)
+    if leftover_known:
+        cfg = m.RunConfig(ml=90, mode=m.Mode.PRECISE, start_bath=43.0, start_bottle=33.0, room=22, target=38)
+    else:
+        cfg = m.RunConfig(ml=90, mode=m.Mode.PRECISE, start_bath=22, start_bottle=22, room=22, target=38)
+    ctl = m.WarmRun(cfg, true)
+    plug, peak = True, plant.bottle
+    for _ in range(int(40 * 60 / 5)):
+        power = m.nuk_power(plant.bath, cfg.knob_cutoff, true) if plug else 0.0
+        plant._physics(5, power)
+        ctl.tick(5, power, plug)
+        plug = ctl.want_on
+        peak = max(peak, plant.bottle)
+    return peak
+
+
+def test_restart_from_the_warm_bath():
+    """Stopped and started again at once (18.12. 20:45): without the leftover the bottle got far too hot."""
+    assert _restart(leftover_known=False) > 42.0
+    assert _restart(leftover_known=True) < 39.5

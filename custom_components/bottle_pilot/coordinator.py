@@ -22,6 +22,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BOTTLE_SAME,
     ACTION_LOG,
     ACTION_START,
     ACTION_STOP,
@@ -59,13 +60,15 @@ from .const import (
 )
 from .feeding import Feeding, clean_breasts, predict_next, summary
 from .learning import Learned, learn
-from .model import Event, Mode, Phase, RunConfig, ThermalParams, WarmRun
+from .model import Event, Leftover, Mode, Phase, RunConfig, ThermalParams, WarmRun
 from .texts import text
 
 _LOGGER = logging.getLogger(__name__)
 
 type BottlePilotConfigEntry = ConfigEntry[BottlePilotCoordinator]
 
+LEFTOVER_MAX_AGE = timedelta(hours=6)  # long back at room temperature by then
+ASK_BOTTLE_ABOVE_ROOM = 2.0  # K, a bottle this much warmer than the room is worth asking about
 PLUG_LOST_AFTER = 30.0  # s without a usable plug reading -> stop
 EXTERNAL_OFF_AFTER = 10.0  # s after our last command
 ETA_EVERY = 30.0  # s
@@ -137,6 +140,12 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._samples: list[tuple[float, float | None, bool, float | None]] = []
         # feeding offered for the log after the bottle was taken out: (time, ml)
         self.suggestion: tuple[datetime, int] | None = None
+        # bath, bottle and plate as the last run left them, and when
+        self.leftover: Leftover | None = None
+        self.leftover_at: datetime | None = None
+        # where the current run started from, kept when its settings change
+        self._start_bottle: float | None = None  # None: a new bottle
+        self._start_plate: float = 0.0
 
     # ---- configuration -------------------------------------------------
     @property
@@ -187,6 +196,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cutoff = prefs.get("cutoff")
         self.learned_cutoff = float(cutoff) if isinstance(cutoff, (int, float)) else None
         self.learned = Learned.from_dict(prefs.get("learned"))
+        self._load_leftover(prefs.get("leftover"))
         if self.volume not in self.volumes:
             self.volume = self.volumes[min(2, len(self.volumes) - 1)]
         if stored.get("running"):
@@ -204,8 +214,31 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "fridge": self.fridge,
                 "cutoff": self.learned_cutoff,
                 "learned": self.learned.as_dict(),
+                "leftover": self._dump_leftover(),
             },
             "running": self.run is not None,
+        }
+
+    def _load_leftover(self, raw: object) -> None:
+        if not isinstance(raw, dict):
+            return
+        at = dt_util.parse_datetime(str(raw.get("at", "")))
+        try:
+            leftover = Leftover(
+                float(raw["bath"]), float(raw["bottle"]), float(raw["plate"]), float(raw["ml"])
+            )
+        except (KeyError, TypeError, ValueError):
+            return
+        if at is not None:
+            self.leftover, self.leftover_at = leftover, at
+
+    def _dump_leftover(self) -> dict[str, Any] | None:
+        if self.leftover is None or self.leftover_at is None:
+            return None
+        lo = self.leftover
+        return {
+            "bath": round(lo.bath, 2), "bottle": round(lo.bottle, 2), "plate": round(lo.plate, 1),
+            "ml": lo.ml, "at": self.leftover_at.isoformat(),
         }
 
     async def _async_save(self) -> None:
@@ -272,15 +305,36 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._push()
 
     # ---- warming -------------------------------------------------------
-    def _run_config(self, room: float | None = None, bath: float | None = None) -> RunConfig:
+    def _room(self) -> float:
+        conf = self.conf
+        room = _float_state(self.hass, conf.get(CONF_ROOM_TEMPERATURE))
+        return room if room is not None else float(conf.get(CONF_ROOM_DEFAULT, DEFAULT_ROOM))
+
+    def _leftover_now(self, room: float) -> Leftover | None:
+        """What is left of the last run's warmth, or None once it is back at room temperature."""
+        lo, at = self.leftover, self.leftover_at
+        if lo is None or at is None:
+            return None
+        age = (dt_util.utcnow() - at).total_seconds()
+        if age < 0 or age > LEFTOVER_MAX_AGE.total_seconds():
+            return None
+        lo = lo.cooled(age, room, self.params)
+        return lo if lo.matters(room) else None
+
+    def _run_config(
+        self, room: float | None = None, bath: float | None = None, bottle: float | None = None
+    ) -> RunConfig:
         conf = self.conf
         if room is None:
-            room = _float_state(self.hass, conf.get(CONF_ROOM_TEMPERATURE))
-        if room is None:
-            room = float(conf.get(CONF_ROOM_DEFAULT, DEFAULT_ROOM))
+            room = self._room()
         if bath is None:
             bath = _float_state(self.hass, conf.get(CONF_BATH_TEMPERATURE))
-        start_bottle = float(conf.get(CONF_FRIDGE_TEMPERATURE, DEFAULT_FRIDGE)) if self.fridge else room
+        if bottle is not None:
+            start_bottle = bottle  # the same bottle as in the last run, still warm
+        elif self.fridge:
+            start_bottle = float(conf.get(CONF_FRIDGE_TEMPERATURE, DEFAULT_FRIDGE))
+        else:
+            start_bottle = room
         hold = min(MAX_HOLD_MINUTES, int(conf.get(CONF_HOLD_MINUTES, DEFAULT_HOLD_MINUTES)))
         return RunConfig(
             ml=float(self.volume),
@@ -298,8 +352,28 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
         )
 
-    def _begin(self, started: datetime) -> None:
-        self.run = WarmRun(self._run_config(), self.params)
+    def _begin(self, started: datetime, same_bottle: bool | None = None) -> None:
+        """Start a run, from the warmth the last run left if it is not gone yet.
+
+        The bath probe wins over the estimate. Whether the bottle is the one
+        from the last run only the user knows: the card asks. Without an answer
+        (button, automation, plug switched on by hand) it is taken as the same
+        bottle, so a warm bottle is never heated as if it were cold; with
+        "from the fridge" switched on it is a new one.
+        """
+        room = self._room()
+        bath = _float_state(self.hass, self.conf.get(CONF_BATH_TEMPERATURE))
+        leftover = self._leftover_now(room)
+        self._start_bottle, self._start_plate = None, 0.0
+        if leftover is not None:
+            if bath is None:
+                bath = leftover.bath
+                self._start_plate = leftover.plate
+            if (same_bottle if same_bottle is not None else not self.fridge):
+                self._start_bottle = leftover.bottle
+        self.leftover = self.leftover_at = None  # used up; the new run leaves its own
+        self.run = WarmRun(self._run_config(room, bath, self._start_bottle), self.params)
+        self.run.plate = self._start_plate
         self.last_phase = Phase.HEATING
         self._run_started = started
         self._samples = []
@@ -316,7 +390,11 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._push()
 
     async def async_start(
-        self, volume: int | None = None, mode: str | None = None, fridge: bool | None = None
+        self,
+        volume: int | None = None,
+        mode: str | None = None,
+        fridge: bool | None = None,
+        bottle: str | None = None,
     ) -> None:
         if self.run is not None:
             return
@@ -328,7 +406,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         self.manual = False
         self.suggestion = None
-        self._begin(dt_util.utcnow())
+        self._begin(dt_util.utcnow(), None if bottle is None else bottle == BOTTLE_SAME)
         await self._async_plug(True)
         await self._async_running()
 
@@ -375,8 +453,12 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if old is None:
             return
         # replay with the mode the readings were taken in; set_mode switches afterwards
-        cfg = replace(self._run_config(room=old.cfg.room, bath=old.cfg.start_bath), mode=old.cfg.mode)
+        cfg = replace(
+            self._run_config(room=old.cfg.room, bath=old.cfg.start_bath, bottle=self._start_bottle),
+            mode=old.cfg.mode,
+        )
         run = WarmRun(cfg, self.params)
+        run.plate = self._start_plate
         for sample in self._samples:
             run.tick(*sample)
         run.sent |= old.sent  # never repeat a notification
@@ -420,6 +502,10 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         run = self.run
         if run is not None and run.learned_cutoff is not None:
             self.learned_cutoff = round(run.learned_cutoff, 1)
+        if run is not None:
+            # the next run within the next hours starts from this warmth
+            self.leftover = Leftover(run.bath, run.bottle, run.plate, run.cfg.ml)
+            self.leftover_at = dt_util.utcnow()
         if run is not None and any(b is not None for *_, b in self._samples):
             self.hass.async_create_task(
                 self._async_learn(list(self._samples), run.cfg)
@@ -636,6 +722,13 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
         return (self._run_started + timedelta(seconds=seconds)).isoformat()
 
+    def _leftover_question(self) -> dict[str, float] | None:
+        room = self._room()
+        lo = self._leftover_now(room)
+        if lo is None or lo.bottle - room < ASK_BOTTLE_ABOVE_ROOM:
+            return None
+        return {"bottle": round(lo.bottle, 1), "bath": round(lo.bath, 1)}
+
     def snapshot(self) -> dict[str, Any]:
         now = dt_util.utcnow()
         tz = dt_util.get_default_time_zone()
@@ -674,6 +767,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "mode": self.mode.value,
             "fridge": self.fridge,
             "warmer": warmer,
+            # still warm from the last run: the card asks whether it is the same bottle
+            "leftover": self._leftover_question() if run is None else None,
             "learning": {"probes": self.probes, **self.learned.as_dict()},
             "suggestion": (
                 {"time": sug[0].isoformat(), "ml": sug[1]} if (sug := self._suggestion()) else None

@@ -40,6 +40,10 @@ you roughly when the next feeding is due.
   *Adjust* and pick *Express*. BottlePilot keeps everything it has measured, heats on
   (or switches the heater on again) and sends the *Take the bottle out* push instead.
   Amount and fridge can be changed during a run the same way.
+- **Starting again right after a run?** The water is still warm, and BottlePilot knows it:
+  it works out how far the bath has cooled since and starts from there. If the bottle
+  might still be warm too, it asks once: *Same bottle as before?* (no answer, e.g. from an
+  automation: the same bottle is assumed, so a warm bottle never gets heated as a cold one).
 - **You always see where it stands:** a progress ring, the estimated bottle temperature
   and when it will be ready.
 - **Already switched the plug on by hand?** BottlePilot notices it and takes over the run

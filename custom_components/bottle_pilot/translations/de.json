@@ -128,6 +128,12 @@
         "express": "Express",
         "precise": "Präzise"
       }
+    },
+    "bottle": {
+      "options": {
+        "same": "Dasselbe Fläschchen",
+        "new": "Neues Fläschchen"
+      }
     }
   },
   "exceptions": {
@@ -164,6 +170,10 @@
         "fridge": {
           "name": "Aus dem Kühlschrank",
           "description": "Das Fläschchen startet kalt."
+        },
+        "bottle": {
+          "name": "Fläschchen",
+          "description": "Nur kurz nach einem Lauf wichtig, solange das Wasser noch warm ist: dasselbe Fläschchen wie eben oder ein neues. Ohne Angabe gilt dasselbe."
         }
       }
     },

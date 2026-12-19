@@ -29,7 +29,7 @@ Sample = tuple[float, float | None, bool, float | None]  # dt, power, plug on, b
 
 BOUNDS = {"p_a": (115.0, 145.0), "c_bath": (500.0, 1500.0), "loss": (0.05, 1.0)}
 C_BATH_GRID = [500.0 + 25.0 * i for i in range(41)]
-LOSS_GRID = [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]
+LOSS_GRID = [round(0.05 * i, 2) for i in range(1, 13)] + [0.8, 1.0]  # fine below 0.6: the hold phase is sensitive
 MIN_HEAT_PAIRS = 10  # heating samples with a bath reading for the power line
 MIN_BATH_RISE = 8.0  # K, below that the heat capacity is not well defined
 MAX_FIT_RMS = 1.5  # K, a worse fit means something else went on: ignore the run

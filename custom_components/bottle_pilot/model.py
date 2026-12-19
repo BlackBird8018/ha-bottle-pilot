@@ -101,7 +101,9 @@ class RunConfig:
     max_heat_s: float = 15 * 60
     max_bath: float = 70.0
     pulse_s: float = 20.0
-    pulse_gap_s: float = 60.0
+    # the bath keeps rising for 1-2 min after a pulse (plate, probe): wait for it
+    pulse_gap_s: float = 150.0
+    hold_below: float = 0.5  # K, pulse once the bath incl. plate heat is this far below target
 
 
 @dataclass
@@ -330,7 +332,13 @@ class WarmRun:
         self.phase = Phase.EQUALIZING
 
     def _hold(self) -> None:
-        """Short heating pulses keep the bath just above the target."""
+        """Short heating pulses keep the bath around the target.
+
+        The heat of a pulse reaches the bath only over the next one to two
+        minutes, so the heat still stored in the plate counts as bath heat
+        already; otherwise a second pulse follows too early (seen in the runs of
+        December 19: bath up to 43 °C, bottle up to 40 °C).
+        """
         cfg = self.cfg
         if self.pulse_until is not None:
             if self.t >= self.pulse_until:
@@ -339,7 +347,8 @@ class WarmRun:
             return
         self.want_on = False
         gap_ok = self.last_pulse is None or self.t - self.last_pulse >= cfg.pulse_gap_s
-        if gap_ok and self.bath < cfg.target + 0.2 and self.bottle < cfg.target:
+        bath = self.bath + self.plate / self.params.c_bath
+        if gap_ok and bath < cfg.target - cfg.hold_below and self.bottle < cfg.target:
             self.want_on = True
             self.last_pulse = self.t
             self.pulse_until = self.t + cfg.pulse_s
@@ -351,6 +360,37 @@ class WarmRun:
             return None
         self.sent.add(key)
         return event
+
+
+@dataclass(frozen=True)
+class Leftover:
+    """Bath, bottle and plate as a run left them, to start the next run from."""
+
+    bath: float
+    bottle: float
+    plate: float
+    ml: float
+
+    def cooled(self, seconds: float, room: float, params: ThermalParams) -> Leftover:
+        """The same water after resting `seconds` with the heater off.
+
+        The model cools the bath with c_bath / loss (about an hour). Measured
+        cooling is a little faster in the first minutes (open hot water), so this
+        errs on the warm side: the next run then heats a little less, never more.
+        """
+        run = WarmRun(
+            RunConfig(ml=self.ml, start_bath=self.bath, start_bottle=self.bottle, room=room), params
+        )
+        run.plate = self.plate
+        run._physics(max(0.0, min(seconds, 12 * 3600.0)), 0.0)
+        return Leftover(run.bath, run.bottle, run.plate, self.ml)
+
+    def matters(self, room: float) -> bool:
+        """Still noticeably warmer than the room (otherwise start from scratch)."""
+        return self.bath - room >= LEFTOVER_MIN_K or self.bottle - room >= LEFTOVER_MIN_K
+
+
+LEFTOVER_MIN_K = 0.5
 
 
 def nuk_power(bath: float, knob_cutoff: float, params: ThermalParams) -> float:

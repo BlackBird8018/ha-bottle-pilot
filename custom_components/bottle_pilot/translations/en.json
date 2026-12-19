@@ -128,6 +128,12 @@
         "express": "Express",
         "precise": "Precise"
       }
+    },
+    "bottle": {
+      "options": {
+        "same": "Same bottle",
+        "new": "New bottle"
+      }
     }
   },
   "exceptions": {
@@ -164,6 +170,10 @@
         "fridge": {
           "name": "From the fridge",
           "description": "The bottle starts cold."
+        },
+        "bottle": {
+          "name": "Bottle",
+          "description": "Only matters right after a run, while the water is still warm: the same bottle as before or a new one. Without it the same bottle is assumed."
         }
       }
     },

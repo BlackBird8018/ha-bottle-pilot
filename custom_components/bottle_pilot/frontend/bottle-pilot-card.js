@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "bottle_pilot";
-const VERSION = "0.1.9";
+const VERSION = "0.1.10";
 
 const I18N = {
   en: {
@@ -20,6 +20,7 @@ const I18N = {
     amount: "Amount", mode: "Mode", express: "Express", precise: "Precise",
     express_hint: "as fast as possible", precise_hint: "37–38 °C, kept warm",
     fridge: "From the fridge", start: "Warm bottle", stop: "Stop", taken_out: "Taken out",
+    same_q: "Same bottle as before?", same_sub: "It is probably still about {t} °C warm.", same_yes: "Same bottle", same_no: "New bottle",
     next_meal: "Next feeding about {a}–{b}", next_meal_title: "Next feeding", next_side: "next side {s}", last_meal: "last {ml} ml at {t}",
     no_prediction: "Prediction after a few entries", left: "left", right: "right",
     new_meal: "New feeding", today: "Today", yesterday: "Yesterday", hint_rows: "Tap to edit, swipe left to delete.",
@@ -41,6 +42,7 @@ const I18N = {
     amount: "Menge", mode: "Modus", express: "Express", precise: "Präzise",
     express_hint: "so schnell wie möglich", precise_hint: "37–38 °C, warmhalten",
     fridge: "Aus dem Kühlschrank", start: "Fläschchen wärmen", stop: "Stoppen", taken_out: "Herausgenommen",
+    same_q: "Dasselbe Fläschchen wie eben?", same_sub: "Es ist vermutlich noch etwa {t} °C warm.", same_yes: "Dasselbe", same_no: "Neues Fläschchen",
     next_meal: "Nächste Mahlzeit ca. {a}–{b}", next_meal_title: "Nächste Mahlzeit", next_side: "nächste Seite {s}", last_meal: "zuletzt {ml} ml um {t}",
     no_prediction: "Vorhersage nach ein paar Einträgen", left: "links", right: "rechts",
     new_meal: "Neue Mahlzeit", today: "Heute", yesterday: "Gestern", hint_rows: "Antippen zum Bearbeiten, nach links wischen zum Löschen.",
@@ -422,6 +424,8 @@ class BottlePilotView extends HTMLElement {
     else if (stats.last) nextSub = this._t("last_meal", { ml: stats.last.ml, t: this._fmtTime(stats.last.time) });
     const stopLabel = phase === "ready" || phase === "holding" ? this._t("taken_out") : this._t("stop");
     const sug = !run ? d.suggestion : null;
+    // right after a run the water is still warm: only the user knows whether the bottle is new
+    const ask = !run && this._askBottle && d.leftover;
     return `
       ${sug ? `<div class="card suggest" role="group" aria-label="${this._t("suggest")}">
         <div class="row" style="gap:12px">
@@ -481,6 +485,20 @@ class BottlePilotView extends HTMLElement {
       </div>` : ""}
       ${run
         ? `<button class="big stop" data-a="stop">${stopLabel}</button>`
+        : ask ? `<div class="card suggest" role="group" aria-label="${this._t("same_q")}">
+        <div class="row" style="gap:12px">
+          <div class="ic">${icon("warmer", 20)}</div>
+          <div style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0">
+            <span style="font-size:15px;font-weight:600">${this._t("same_q")}</span>
+            <span class="sub">${esc(this._t("same_sub", { t: this._num(d.leftover.bottle, 0) }))}</span>
+          </div>
+          <button class="x" data-a="ask-x" aria-label="${this._t("cancel")}">✕</button>
+        </div>
+        <div class="acts">
+          <button class="alt" data-a="start-same" ${w.plug_available ? "" : "disabled"}>${this._t("same_yes")}</button>
+          <button class="go" data-a="start-new" ${w.plug_available ? "" : "disabled"}>${this._t("same_no")}</button>
+        </div>
+      </div>`
         : `<button class="big" data-a="start" ${w.plug_available ? "" : "disabled"}>${this._t("start")}</button>`}
       <div class="card info">
         <div class="ic">${icon("clock", 20)}</div>
@@ -687,7 +705,13 @@ class BottlePilotView extends HTMLElement {
       case "volume": this._call("set_preferences", { volume: Number(v) }); break;
       case "mode": this._call("set_preferences", { mode: v }); break;
       case "fridge": this._call("set_preferences", { fridge: !this._data.fridge }); break;
-      case "start": this._showSettings = false; this._call("start"); break;
+      case "start":
+        this._showSettings = false;
+        if (this._data.leftover && !this._data.fridge) { this._askBottle = true; this._render(); break; }
+        this._call("start"); break;
+      case "start-same": case "start-new":
+        this._askBottle = false; this._call("start", { bottle: a === "start-same" ? "same" : "new" }); break;
+      case "ask-x": this._askBottle = false; this._render(); break;
       case "sug-log": { const g = this._data.suggestion; this._call("log_feeding", { time: g.time, ml: g.ml, breasts: "" }); break; }
       case "sug-edit": { const g = this._data.suggestion; this._openSheet({ id: null, time: g.time, ml: g.ml, breasts: "" }); break; }
       case "sug-x": this._call("dismiss_suggestion"); break;

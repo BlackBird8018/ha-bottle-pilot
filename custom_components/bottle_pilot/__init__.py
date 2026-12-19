@@ -25,6 +25,7 @@ from .const import (
     ACTION_LOG,
     ACTION_START,
     ACTION_STOP,
+    ATTR_BOTTLE,
     ATTR_BREASTS,
     ATTR_CONFIG_ENTRY_ID,
     ATTR_FRIDGE,
@@ -33,6 +34,8 @@ from .const import (
     ATTR_MODE,
     ATTR_TIME,
     ATTR_VOLUME,
+    BOTTLE_NEW,
+    BOTTLE_SAME,
     DOMAIN,
     SERVICE_DELETE_FEEDING,
     SERVICE_LOG_FEEDING,
@@ -62,7 +65,7 @@ _ENTRY = {vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string}
 BREASTS = vol.All(cv.string, vol.Match(r"^[LRlr]{0,2}$"))
 ML = vol.All(vol.Coerce(int), vol.Range(min=0, max=500))
 
-START_SCHEMA = vol.Schema(
+PREFS_SCHEMA = vol.Schema(
     {
         **_ENTRY,
         vol.Optional(ATTR_VOLUME): vol.All(vol.Coerce(int), vol.Range(min=10, max=300)),
@@ -70,8 +73,9 @@ START_SCHEMA = vol.Schema(
         vol.Optional(ATTR_FRIDGE): cv.boolean,
     }
 )
+# bottle: same or new bottle as in the last run (only matters while that one is still warm)
+START_SCHEMA = PREFS_SCHEMA.extend({vol.Optional(ATTR_BOTTLE): vol.In([BOTTLE_SAME, BOTTLE_NEW])})
 STOP_SCHEMA = vol.Schema(_ENTRY)
-PREFS_SCHEMA = START_SCHEMA
 LOG_SCHEMA = vol.Schema(
     {
         **_ENTRY,
@@ -174,7 +178,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def handle_start(call: ServiceCall) -> None:
         await _coordinator(hass, call.data.get(ATTR_CONFIG_ENTRY_ID)).async_start(
-            call.data.get(ATTR_VOLUME), call.data.get(ATTR_MODE), call.data.get(ATTR_FRIDGE)
+            call.data.get(ATTR_VOLUME),
+            call.data.get(ATTR_MODE),
+            call.data.get(ATTR_FRIDGE),
+            call.data.get(ATTR_BOTTLE),
         )
 
     async def handle_stop(call: ServiceCall) -> None:

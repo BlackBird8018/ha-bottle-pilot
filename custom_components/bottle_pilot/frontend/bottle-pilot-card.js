@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "bottle_pilot";
-const VERSION = "0.1.8";
+const VERSION = "0.1.9";
 
 const I18N = {
   en: {
@@ -73,13 +73,16 @@ const icon = (name, size = 24) =>
 const STYLE = `
 :host{display:block;--bp-bg:var(--primary-background-color,#F2F2F7);--bp-card:var(--card-background-color,#FFFFFF);
  --bp-text:var(--primary-text-color,#1C1C1E);--bp-sub:var(--secondary-text-color,#636366);--bp-sep:var(--divider-color,#E5E5EA);
- --bp-fill:rgba(120,120,128,0.14);--bp-blue:#007AFF;--bp-orange:#FF9500;--bp-orange-text:#B25000;--bp-red:#FF3B30;--bp-green:#34C759;
- --bp-chip:#FFE7D1;--bp-chip-text:#7A3E00;--bp-off:#8A8A8E;
+ --bp-fill:rgba(120,110,100,0.12);--bp-blue:#45708F;--bp-orange:#E3964F;--bp-orange-text:#A85C28;--bp-red:#B54A3C;--bp-green:#6FA37A;
+ --bp-chip:#F6E4D2;--bp-chip-text:#7A4317;--bp-off:#8E8A86;--bp-ic-bg:rgba(69,112,143,.12);--bp-up:#3F7A4C;
+ --bp-win:rgba(69,112,143,.20);--bp-bar:rgba(227,150,79,.38);
  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,sans-serif;color:var(--bp-text)}
 :host([night]){--bp-bg:#0D0A08;--bp-card:#1A1410;--bp-text:#E9DCCB;--bp-sub:#9D8C7A;--bp-sep:#2C231C;
  --bp-fill:rgba(210,160,110,0.12);--bp-blue:#D08A45;--bp-orange:#C9782A;--bp-orange-text:#C9782A;--bp-red:#A8432F;--bp-green:#7E9E62;
- --bp-chip:rgba(201,120,42,0.22);--bp-chip-text:#E9C9A2;--bp-off:#7D6E60;--bp-ic-bg:rgba(201,120,42,0.16)}
+ --bp-chip:rgba(201,120,42,0.22);--bp-chip-text:#E9C9A2;--bp-off:#7D6E60;--bp-ic-bg:rgba(201,120,42,0.16);
+ --bp-up:#30D158;--bp-win:rgba(0,122,255,.22);--bp-bar:rgba(255,149,0,.4)}
 :host([night]) .big{color:#F3E6D6}
+:host([night]) .big.blue{background:var(--bp-blue)}
 :host([night]) .seg button[aria-pressed=true]{box-shadow:none}
 :host([dark]:not([night])){--bp-orange-text:#FF9F0A;--bp-chip:rgba(255,149,0,0.22);--bp-chip-text:#FFD4A8;--bp-off:#98989D;--bp-blue:#0A84FF}
 *{box-sizing:border-box}
@@ -130,9 +133,9 @@ h2{margin:0 4px;font-size:22px;font-weight:700}
 .toggle i{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:left .15s}
 .toggle[aria-checked=true] i{left:22px}
 .big{border:0;border-radius:14px;min-height:54px;color:#fff;font-size:17px;font-weight:600;background:var(--bp-orange-text)}
-.big.stop{background:var(--bp-red)}.big.blue{background:var(--bp-blue)}
+.big.stop{background:var(--bp-red)}.big.blue{background:var(--bp-orange-text)}
 .info{flex-direction:row;align-items:center;gap:12px;padding:14px 16px}
-.info .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-ic-bg,rgba(0,122,255,.12));color:var(--bp-blue);display:flex;align-items:center;justify-content:center;flex:none}
+.info .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-ic-bg);color:var(--bp-blue);display:flex;align-items:center;justify-content:center;flex:none}
 .list{background:var(--bp-card);border-radius:14px;overflow:hidden}
 .item{position:relative;display:flex;border-top:1px solid var(--bp-sep);touch-action:pan-y;overflow:hidden}
 .item:first-child{border-top:0}
@@ -147,17 +150,17 @@ h2{margin:0 4px;font-size:22px;font-weight:700}
 .ml{flex:1;font-size:15px;text-align:right}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .kpi{background:var(--bp-card);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0}
-.kpi b{font-size:22px}.kpi .up{color:#248A3D}
+.kpi b{font-size:22px}.kpi .up{color:var(--bp-up)}
 :host([dark]) .kpi .up{color:#30D158}
 .timeline{position:relative;height:44px}
 .timeline .ax{position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:var(--bp-sep)}
-.timeline .win{position:absolute;top:12px;height:20px;border-radius:6px;background:rgba(0,122,255,.22)}
+.timeline .win{position:absolute;top:12px;height:20px;border-radius:6px;background:var(--bp-win)}
 .timeline .fd{position:absolute;top:16px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--bp-orange);border:2px solid var(--bp-card)}
 .timeline .now{position:absolute;top:6px;width:2px;height:32px;background:var(--bp-text)}
 .ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--bp-sub)}
 .bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;height:150px;align-items:end}
 .bar{display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%;font-size:11px;color:var(--bp-sub)}
-.bar div{width:100%;border-radius:6px 6px 2px 2px;background:rgba(255,149,0,.4);min-height:2px}
+.bar div{width:100%;border-radius:6px 6px 2px 2px;background:var(--bp-bar);min-height:2px}
 .bar.today div{background:var(--bp-orange)}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;font-size:11px;color:var(--bp-sub);text-align:center}
 .tabs{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bp-card);border-top:1px solid var(--bp-sep);padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:2}
@@ -452,7 +455,7 @@ class BottlePilotView extends HTMLElement {
         </div>
       </div>
       ${run && w.manual ? `<div class="card info">
-        <div class="ic" style="background:rgba(255,149,0,.15);color:var(--bp-orange-text)">${icon("warmer", 20)}</div>
+        <div class="ic" style="background:var(--bp-chip);color:var(--bp-orange-text)">${icon("warmer", 20)}</div>
         <div style="display:flex;flex-direction:column;gap:2px;flex:1">
           <span style="font-size:15px;font-weight:600">${esc(this._t("manual", { t: this._fmtTime(w.started) }))}</span>
           <span class="sub">${this._t("manual_hint")}</span>

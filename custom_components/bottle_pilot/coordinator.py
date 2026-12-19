@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -251,8 +252,22 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.mode = Mode(mode)
         if fridge is not None:
             self.fridge = bool(fridge)
-        if self.run is not None and (volume, mode, fridge) != (None, None, None):
-            self._rebuild_run()
+        run = self.run
+        if run is not None and (volume, mode, fridge) != (None, None, None):
+            if (volume, fridge) != (None, None):
+                self._rebuild_run()
+            # a mode change keeps the run and what was measured; only the goal changes
+            events = self.run.set_mode(self.mode)
+            self._eta_s = self.run.eta()
+            self._eta_at = time.monotonic()
+            self.last_phase = self.run.phase
+            # the new settings may want the heater back on (or off): switch now,
+            # so the next tick does not take the plug state for a manual stop
+            plug_on, _ = self._plug_state()
+            if plug_on is not None and self.run.want_on != plug_on:
+                await self._async_plug(self.run.want_on)
+            for event in events:
+                await self._async_event(event, self.run)
         await self._async_save()
         self._push()
 
@@ -359,7 +374,9 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         old = self.run
         if old is None:
             return
-        run = WarmRun(self._run_config(room=old.cfg.room, bath=old.cfg.start_bath), self.params)
+        # replay with the mode the readings were taken in; set_mode switches afterwards
+        cfg = replace(self._run_config(room=old.cfg.room, bath=old.cfg.start_bath), mode=old.cfg.mode)
+        run = WarmRun(cfg, self.params)
         for sample in self._samples:
             run.tick(*sample)
         run.sent |= old.sent  # never repeat a notification

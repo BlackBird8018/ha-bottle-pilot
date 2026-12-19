@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
 from custom_components.bottle_pilot.const import DOMAIN
+from custom_components.bottle_pilot.model import Phase
 
 from .conftest import PLUG, POWER
 
@@ -229,3 +230,27 @@ async def test_reset_learning_button(hass: HomeAssistant, setup_entry, plug) -> 
     )
     assert coordinator.learned.runs == 0
     assert coordinator.params.c_bath == 890.0
+
+
+async def test_switch_to_express_after_cut_does_not_stop(hass: HomeAssistant, setup_entry, plug) -> None:
+    """Precise had already switched the plug off; Express wants heat again."""
+    coordinator = setup_entry.runtime_data
+    await hass.services.async_call(DOMAIN, "start", {"volume": 90, "mode": "precise"}, blocking=True)
+    run = coordinator.run
+    run.phase = Phase.EQUALIZING
+    run.want_on = False
+    run.bath, run.bottle = 40.0, 30.0
+    await coordinator._async_plug(False)
+    plug.clear()
+    coordinator._last_cmd = 0.0  # our last command is long ago
+
+    await hass.services.async_call(DOMAIN, "set_preferences", {"mode": "express"}, blocking=True)
+    assert coordinator.run is run and run.cfg.mode == "express"
+    assert run.phase == Phase.HEATING and run.want_on
+    assert [c.service for c in plug] == ["turn_on"]
+
+    # the next tick must not take this for a plug switched off by hand
+    coordinator._last_mono -= 5
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
+    await hass.async_block_till_done()
+    assert coordinator.run is run

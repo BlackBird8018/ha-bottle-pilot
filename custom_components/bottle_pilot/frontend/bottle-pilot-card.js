@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "bottle_pilot";
-const VERSION = "0.1.7";
+const VERSION = "0.1.8";
 
 const I18N = {
   en: {

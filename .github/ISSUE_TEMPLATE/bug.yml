@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 BlackBird8018
+# SPDX-License-Identifier: Apache-2.0
+
+name: Something doesn't work
+description: A bug, a wrong temperature estimate or a problem with the card
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BottlePilot and Home Assistant version
+      placeholder: "BottlePilot 0.1.10, Home Assistant 2026.12.1"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Bottle warmer and smart plug
+      placeholder: "NUK Thermo 3in1, SONOFF S60ZBTPF via Zigbee2MQTT"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log or diagnostics (optional)
+      description: Settings → System → Logs, filtered for bottle_pilot.
+      render: text

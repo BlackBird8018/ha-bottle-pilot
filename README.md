@@ -7,6 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # BottlePilot – warm the baby bottle from bed with Home Assistant
 
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
+[![GitHub release](https://img.shields.io/github/v/release/BlackBird8018/ha-bottle-pilot)](https://github.com/BlackBird8018/ha-bottle-pilot/releases)
+[![Validate](https://github.com/BlackBird8018/ha-bottle-pilot/actions/workflows/validate.yml/badge.svg)](https://github.com/BlackBird8018/ha-bottle-pilot/actions/workflows/validate.yml)
+[![Tests](https://github.com/BlackBird8018/ha-bottle-pilot/actions/workflows/tests.yml/badge.svg)](https://github.com/BlackBird8018/ha-bottle-pilot/actions/workflows/tests.yml)
+[![License](https://img.shields.io/github/license/BlackBird8018/ha-bottle-pilot)](LICENSE)
+
 It's 3 a.m., the baby is waking up, and the bottle should be ready by the time you are
 downstairs. With BottlePilot you tap *Warm* on your phone while you're still in bed. Your
 bottle warmer starts, and you get a push as soon as the bottle has the right temperature.
@@ -21,6 +27,13 @@ you roughly when the next feeding is due.
 > be off by a degree there. **Always check the temperature on your wrist before feeding.**
 
 **Languages:** Deutsch · English (follows the language set in Home Assistant)
+
+![BottlePilot on a tablet: warming the bottle, feeding log and statistics side by side](docs/images/overview.png)
+
+<sub>Demo data. On the phone the three screens are tabs, and at night the card switches
+to a dimmed warm look:</sub>
+
+![BottlePilot on the phone: warmer, log, statistics and the night look](docs/images/phone.png)
 
 ## What you get
 
@@ -76,6 +89,20 @@ mode of your phone or Home Assistant. Tabs on the phone, three columns on a larg
 
 ## What you need
 
+| | Required? | Tested with |
+|---|---|---|
+| Water-bath bottle warmer | yes | NUK Thermo 3in1 (100 W) |
+| Smart plug with power metering (Zigbee, Wi-Fi, …) | yes | SONOFF S60ZBTPF via Zigbee2MQTT |
+| Thermometer in the water bath | optional | SONOFF SNZB-02LD |
+| Room thermometer | optional | any temperature sensor in Home Assistant |
+| Home Assistant | 2025.2 or newer | |
+
+Other water-bath warmers should work too, because BottlePilot learns the heater from the
+plug's power reading. If you try one, please
+[open an issue](https://github.com/BlackBird8018/ha-bottle-pilot/issues) and say how it went.
+
+Details:
+
 - A water-bath bottle warmer. BottlePilot was developed with the **NUK Thermo 3in1**.
   Leave its knob on *Babybottle*.
 - A **smart plug with power metering**, set to report power as often as possible
@@ -85,13 +112,21 @@ mode of your phone or Home Assistant. Tabs on the phone, three columns on a larg
 
 ## Installation
 
-### HACS
+### HACS / Marketplace
 
-1. Open HACS → ⋮ → *Custom repositories*
-2. Add `https://github.com/BlackBird8018/ha-bottle-pilot` as type **Integration**
-3. Download **BottlePilot** and restart Home Assistant
-4. *Settings → Devices & services → Add integration* → **BottlePilot**
-5. Pick your plug and its power sensor, and choose whether you want to log nursing.
+BottlePilot is not in the default list yet, so add it by its link once:
+
+- **Home Assistant 2026.11 or newer** (HACS is built in as the *Marketplace*):
+  *Settings → Marketplace →* add a repository by link and enter
+  `https://github.com/BlackBird8018/ha-bottle-pilot`.
+- **Older versions with HACS:** HACS → ⋮ → *Custom repositories*, enter the same link
+  and choose the type **Integration**.
+
+Then:
+
+1. Download **BottlePilot** and restart Home Assistant.
+2. *Settings → Devices & services → Add integration* → **BottlePilot**.
+3. Pick your plug and its power sensor, and choose whether you want to log nursing.
 
 ### Manual
 

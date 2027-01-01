@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "bottle_pilot";
-const VERSION = "0.1.10";
+const VERSION = "0.1.11";
 
 const I18N = {
   en: {
@@ -25,6 +25,7 @@ const I18N = {
     no_prediction: "Prediction after a few entries", left: "left", right: "right",
     meals_n: "{n}×", per_meal: "avg. {ml} ml", avg_week_title: "Last 7 days:", avg_week: "{n} feedings a day · avg. {ml} ml each",
     new_meal: "New feeding", today: "Today", yesterday: "Yesterday", hint_rows: "Tap to edit, swipe left to delete.",
+    older_weeks: "Older weeks", week_n: "Week {n}", per_day_avg: "avg. {ml} ml/day", loading: "Loading…", week_failed: "Could not be loaded. Close and open again to retry.",
     empty_log: "No entries yet.", cancel: "Cancel", save: "Save", delete: "Delete", delete_entry: "Delete entry",
     now: "Now", ago: "{n} min ago", entry: "Entry {t}", nursed_hint: "Nursed – tap in order", only_bottle: "Not nursed, bottle only",
     first: "{a} first", first_then: "{a} first, then {b}", bottle_ml: "Bottle",
@@ -48,6 +49,7 @@ const I18N = {
     no_prediction: "Vorhersage nach ein paar Einträgen", left: "links", right: "rechts",
     meals_n: "{n}×", per_meal: "Ø {ml} ml", avg_week_title: "Letzte 7 Tage:", avg_week: "{n} Mahlzeiten am Tag · Ø {ml} ml pro Mahlzeit",
     new_meal: "Neue Mahlzeit", today: "Heute", yesterday: "Gestern", hint_rows: "Antippen zum Bearbeiten, nach links wischen zum Löschen.",
+    older_weeks: "Ältere Wochen", week_n: "KW {n}", per_day_avg: "Ø {ml} ml/Tag", loading: "Lädt…", week_failed: "Konnte nicht geladen werden. Zum Wiederholen zu- und wieder aufklappen.",
     empty_log: "Noch keine Einträge.", cancel: "Abbrechen", save: "Sichern", delete: "Löschen", delete_entry: "Eintrag löschen",
     now: "Jetzt", ago: "vor {n} Min.", entry: "Eintrag {t}", nursed_hint: "Gestillt – in der Reihenfolge antippen", only_bottle: "Nicht gestillt, nur Flasche",
     first: "{a} zuerst", first_then: "{a} zuerst, dann {b}", bottle_ml: "Flasche",
@@ -62,6 +64,7 @@ const ICONS = {
   warmer: '<path d="M10 2h4M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2"/><path d="M8 13h8"/>',
   log: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
   stats: '<path d="M5 20V11M12 20V5M19 20v-7"/>',
+  chevron: '<path d="M9 5l7 7-7 7"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 const VIEWS = ["warmer", "log", "stats"];
@@ -75,24 +78,30 @@ const icon = (name, size = 24) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
 const STYLE = `
-:host{display:block;--bp-bg:var(--primary-background-color,#F2F2F7);--bp-card:var(--card-background-color,#FFFFFF);
- --bp-text:var(--primary-text-color,#1C1C1E);--bp-sub:var(--secondary-text-color,#636366);--bp-sep:var(--divider-color,#E5E5EA);
- --bp-fill:rgba(120,110,100,0.12);--bp-blue:#45708F;--bp-orange:#E3964F;--bp-orange-text:#A85C28;--bp-red:#B54A3C;--bp-green:#6FA37A;
- --bp-chip:#F6E4D2;--bp-chip-text:#7A4317;--bp-off:#8E8A86;--bp-ic-bg:rgba(69,112,143,.12);--bp-up:#3F7A4C;
- --bp-win:rgba(69,112,143,.20);--bp-bar:rgba(227,150,79,.38);
- font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,sans-serif;color:var(--bp-text)}
-:host([night]){--bp-bg:#0D0A08;--bp-card:#1A1410;--bp-text:#E9DCCB;--bp-sub:#9D8C7A;--bp-sep:#2C231C;
- --bp-fill:rgba(210,160,110,0.12);--bp-blue:#D08A45;--bp-orange:#C9782A;--bp-orange-text:#C9782A;--bp-red:#A8432F;--bp-green:#7E9E62;
- --bp-chip:rgba(201,120,42,0.22);--bp-chip-text:#E9C9A2;--bp-off:#7D6E60;--bp-ic-bg:rgba(201,120,42,0.16);
- --bp-up:#30D158;--bp-win:rgba(0,122,255,.22);--bp-bar:rgba(255,149,0,.4)}
-:host([night]) .big{color:#F3E6D6}
-:host([night]) .big.blue{background:var(--bp-blue)}
-:host([night]) .seg button[aria-pressed=true]{box-shadow:none}
-:host([dark]:not([night])){--bp-orange-text:#FF9F0A;--bp-chip:rgba(255,149,0,0.22);--bp-chip-text:#FFD4A8;--bp-off:#98989D;--bp-blue:#0A84FF}
+:host{display:block;
+/* colours:start - the only place with colour values, one name per purpose, same names in light and dark */
+ --bp-bg:var(--primary-background-color,#F2F2F7);--bp-card:var(--card-background-color,#FFFFFF);
+ --bp-text:var(--primary-text-color,#1C1C1E);--bp-muted:var(--secondary-text-color,#6B6762);--bp-sep:var(--divider-color,#E5E5EA);
+ --bp-action:#A85C28;--bp-action-text:#A85C28;
+ --bp-danger:#B54A3C;--bp-danger-text:#B54A3C;
+ --bp-on-fill:#FFFFFF;
+ --bp-selected:#F6E4D2;--bp-selected-text:#7A4317;
+ --bp-success:#3F7A4C;--bp-neutral:#EFEDEB;
+ --bp-chart:#E3964F;
+ --bp-scrim:rgba(0,0,0,.35)}
+:host([dark]){--bp-bg:#0D0A08;--bp-card:#1A1410;--bp-text:#E9DCCB;--bp-muted:#9D8C7A;--bp-sep:#2C231C;
+ --bp-action:#96501F;--bp-action-text:#D08A45;
+ --bp-danger:#963A29;--bp-danger-text:#D9786A;
+ --bp-on-fill:#F3E6D6;
+ --bp-selected:#40291A;--bp-selected-text:#E9C9A2;
+ --bp-success:#93AD78;--bp-neutral:#30251C;
+ --bp-chart:#C9782A}
+/* colours:end */
+:host{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,sans-serif;color:var(--bp-text)}
 *{box-sizing:border-box}
 button{font:inherit;cursor:pointer;color:inherit}
 button:disabled{opacity:.45;cursor:default}
-button:focus-visible{outline:2px solid var(--bp-blue);outline-offset:2px}
+button:focus-visible{outline:2px solid var(--bp-action-text);outline-offset:2px}
 .app{position:relative;min-height:100%;background:var(--bp-bg)}
 :host([fill]){height:100%}
 :host([fill]) .app{height:100%;display:flex;flex-direction:column;overflow:hidden}
@@ -107,98 +116,107 @@ button:focus-visible{outline:2px solid var(--bp-blue);outline-offset:2px}
 h1{margin:4px 4px 0;font-size:34px;font-weight:700;letter-spacing:-.4px}
 h2{margin:0 4px;font-size:22px;font-weight:700}
 .card{background:var(--bp-card);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:14px}
-.sub{font-size:13px;color:var(--bp-sub)}
-.cap{font-size:13px;color:var(--bp-sub);text-transform:uppercase;letter-spacing:.4px;padding:0 16px}
-.status{flex-direction:row;align-items:center;gap:20px;padding:20px}
+.sub{font-size:13px;color:var(--bp-muted)}
+.cap{font-size:13px;color:var(--bp-muted);text-transform:uppercase;letter-spacing:.4px;padding:0 16px}
+.status{position:relative;flex-direction:row;align-items:center;gap:20px;padding:40px 20px 20px}
 .ring{position:relative;width:132px;height:132px;flex:none}
 .ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ring .v{font-size:30px;font-weight:600;letter-spacing:-.5px}
-.ring .bottle{color:var(--bp-orange-text);opacity:.9}
+.ring .bottle{color:var(--bp-action-text);opacity:.9}
 .suggest{gap:12px;padding:14px 16px}
 .suggest .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.suggest .alt{border:0;border-radius:10px;height:40px;background:var(--bp-fill);color:var(--bp-blue);font-size:15px;font-weight:600}
-.suggest .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-chip);color:var(--bp-chip-text);display:flex;align-items:center;justify-content:center;flex:none}
-.suggest .go{border:0;border-radius:10px;height:40px;background:var(--bp-orange-text);color:#fff;font-size:15px;font-weight:600;flex:none}
-:host([night]) .suggest .go{color:#F3E6D6}
-.suggest .x{border:0;background:var(--bp-fill);width:28px;height:28px;border-radius:50%;color:var(--bp-sub);font-size:15px;line-height:28px;padding:0;flex:none}
-.link{border:0;background:none;padding:0;color:var(--bp-blue);font-size:15px;font-weight:500;align-self:flex-start}
+.suggest .alt{border:0;border-radius:10px;height:40px;background:var(--bp-neutral);color:var(--bp-action-text);font-size:15px;font-weight:600}
+.suggest .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-selected);color:var(--bp-selected-text);display:flex;align-items:center;justify-content:center;flex:none}
+.suggest .go{border:0;border-radius:10px;height:40px;background:var(--bp-action);color:var(--bp-on-fill);font-size:15px;font-weight:600;flex:none}
+.suggest .x{border:0;background:var(--bp-neutral);width:28px;height:28px;border-radius:50%;color:var(--bp-muted);font-size:15px;line-height:28px;padding:0;flex:none}
+.status .adjust{position:absolute;top:0;right:4px;height:44px;padding:0 12px;border:0;background:none;color:var(--bp-action-text);font-size:15px;font-weight:600}
 .phase{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
 .head{font-size:20px;font-weight:600;line-height:1.2}
-.seg{display:grid;gap:2px;background:var(--bp-fill);border-radius:10px;padding:2px}
+.seg{display:grid;gap:2px;background:var(--bp-neutral);border-radius:10px;padding:2px}
 .seg button{border:0;border-radius:8px;height:36px;background:transparent;font-size:15px;font-weight:600}
-.seg button[aria-pressed=true]{background:var(--bp-card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.seg button[aria-pressed=true]{background:var(--bp-selected);color:var(--bp-selected-text);box-shadow:inset 0 0 0 2px var(--bp-action-text)}
+.sheet>.seg{background:var(--bp-card)}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.modes button{border:2px solid var(--bp-sep);border-radius:12px;background:var(--bp-card);padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:2px}
-.modes button[aria-pressed=true]{border-color:var(--bp-orange)}
-.modes b{font-size:15px}.modes span{font-size:12px;color:var(--bp-sub)}
+.modes button{border:2px solid transparent;border-radius:12px;background:var(--bp-neutral);padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.modes button[aria-pressed=true]{border-color:var(--bp-action-text);background:var(--bp-selected);color:var(--bp-selected-text)}
+.modes b{font-size:15px}.modes span{font-size:12px;color:var(--bp-muted)}.modes button[aria-pressed=true] span{color:inherit}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.toggle{width:51px;height:31px;border:0;border-radius:16px;background:var(--bp-fill);position:relative;padding:0;flex:none}
-.toggle[aria-checked=true]{background:var(--bp-green)}
-.toggle i{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:left .15s}
-.toggle[aria-checked=true] i{left:22px}
-.big{border:0;border-radius:14px;min-height:54px;color:#fff;font-size:17px;font-weight:600;background:var(--bp-orange-text)}
-.big.stop{background:var(--bp-red)}.big.blue{background:var(--bp-orange-text)}
+.toggle{width:51px;height:31px;border:0;border-radius:16px;background:var(--bp-neutral);box-shadow:inset 0 0 0 1.5px var(--bp-muted);position:relative;padding:0;flex:none}
+.toggle[aria-checked=true]{background:var(--bp-success);box-shadow:none}
+.toggle i{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:var(--bp-muted);transform:scale(.8);transition:left .15s}
+.toggle[aria-checked=true] i{left:22px;background:var(--bp-card);transform:none}
+.big{border:0;border-radius:14px;min-height:54px;color:var(--bp-on-fill);font-size:17px;font-weight:600;background:var(--bp-action)}
+.big.stop{background:var(--bp-danger)}
 .info{flex-direction:row;align-items:center;gap:12px;padding:14px 16px}
-.info .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-ic-bg);color:var(--bp-blue);display:flex;align-items:center;justify-content:center;flex:none}
+.info .ic{width:36px;height:36px;border-radius:10px;background:var(--bp-selected);color:var(--bp-selected-text);display:flex;align-items:center;justify-content:center;flex:none}
+.day{display:flex;flex-direction:column;gap:8px}
+.fold{width:100%;min-height:44px;display:flex;align-items:center;gap:8px;border:0;background:none;text-align:left}
+.fold>span:first-child{flex:1;min-width:0}
+.fold svg{flex:none;color:var(--bp-muted);transition:transform .15s}
+.fold[aria-expanded=true] svg{transform:rotate(90deg)}
+.cap.fold{margin:-12px 0}
+.older{margin-top:8px;font-size:17px;font-weight:600}
+.week{display:flex;flex-direction:column;gap:16px}
+.week+.week{margin-top:-8px}
+.week>.fold{background:var(--bp-card);border-radius:14px;padding:0 16px;min-height:48px;font-size:15px}
+.days-in{display:flex;flex-direction:column;gap:16px;padding-bottom:12px}
 .list{background:var(--bp-card);border-radius:14px;overflow:hidden}
 .item{position:relative;display:flex;border-top:1px solid var(--bp-sep);touch-action:pan-y;overflow:hidden}
 .item:first-child{border-top:0}
 .item .main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 16px;border:0;background:var(--bp-card);text-align:left;transition:transform .15s}
 .item.swiped .main{transform:translateX(-88px)}
-.item .del{position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:var(--bp-red);color:#fff;font-weight:600;transform:translateX(88px);transition:transform .15s}
+.item .del{position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:var(--bp-danger);color:var(--bp-on-fill);font-weight:600;transform:translateX(88px);transition:transform .15s}
 .item.swiped .del{transform:none}
 .t{font-size:15px;font-weight:600;width:46px;font-variant-numeric:tabular-nums}
 .dots{display:flex;gap:6px;width:58px}
-.dot{width:22px;height:22px;border-radius:50%;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;background:var(--bp-fill);color:var(--bp-off)}
-.dot.on{background:var(--bp-chip);color:var(--bp-chip-text)}.dot.first{border:2px solid var(--bp-orange)}
+.dot{width:22px;height:22px;border-radius:50%;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;background:var(--bp-neutral);color:var(--bp-muted)}
+.dot.on{background:var(--bp-selected);color:var(--bp-selected-text)}.dot.first{border:2px solid var(--bp-action-text)}
 .ml{flex:1;font-size:15px;text-align:right}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .kpi{background:var(--bp-card);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0}
-.kpi b{font-size:22px}.kpi .up{color:var(--bp-up)}
-:host([dark]) .kpi .up{color:#30D158}
+.kpi b{font-size:22px}.kpi .up{color:var(--bp-success)}
 .timeline{position:relative;height:44px}
 .timeline .ax{position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:var(--bp-sep)}
-.timeline .win{position:absolute;top:12px;height:20px;border-radius:6px;background:var(--bp-win)}
-.timeline .fd{position:absolute;top:16px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--bp-orange);border:2px solid var(--bp-card)}
+.timeline .win{position:absolute;top:12px;height:20px;border-radius:6px;background:var(--bp-selected)}
+.timeline .fd{position:absolute;top:16px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--bp-chart);border:2px solid var(--bp-card)}
 .timeline .now{position:absolute;top:6px;width:2px;height:32px;background:var(--bp-text)}
-.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--bp-sub)}
+.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--bp-muted)}
 .bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;height:150px;align-items:end}
-.bar{display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%;font-size:11px;color:var(--bp-sub)}
-.bar div{width:100%;border-radius:6px 6px 2px 2px;background:var(--bp-bar);min-height:2px}
-.bar.today div{background:var(--bp-orange)}
-.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;font-size:11px;color:var(--bp-sub);text-align:center}
+.bar{display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%;font-size:11px;color:var(--bp-muted)}
+.bar div{width:100%;border-radius:6px 6px 2px 2px;background:var(--bp-chart);opacity:.4;min-height:2px}
+.bar.today div{opacity:1}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;font-size:11px;color:var(--bp-muted);text-align:center}
 .tabs{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bp-card);border-top:1px solid var(--bp-sep);padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:2}
-.tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:500;color:var(--bp-off)}
-.tabs button[aria-current=page]{color:var(--bp-blue)}
+.tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:500;color:var(--bp-muted)}
+.tabs button[aria-current=page]{color:var(--bp-action-text)}
 .cardtabs{margin:16px 16px 0}
 .toolbar{flex:none;display:flex;align-items:center;height:56px;padding:0 4px;background:var(--app-header-background-color,var(--bp-bg));color:var(--app-header-text-color,var(--bp-text))}
 .toolbar .title{font-size:20px;margin-left:8px}
-.sheet-bg{position:fixed;inset:0;overscroll-behavior:contain;background:rgba(0,0,0,.35);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;z-index:10}
+.sheet-bg{position:fixed;inset:0;overscroll-behavior:contain;background:var(--bp-scrim);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;z-index:10}
 .sheet{width:100%;max-width:520px;max-height:92vh;overflow:auto;overscroll-behavior:contain;background:var(--bp-bg);border-radius:14px 14px 0 0;padding:8px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
 @media (min-width:700px){.sheet-bg{justify-content:center}.sheet{border-radius:14px}}
-.grab{width:36px;height:5px;border-radius:3px;background:var(--bp-off);opacity:.5;align-self:center}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--bp-muted);opacity:.5;align-self:center}
 .sheet .bar-top{display:flex;justify-content:space-between;align-items:center}
-.sheet .bar-top button{border:0;background:none;color:var(--bp-blue);font-size:17px;padding:4px 0}
+.sheet .bar-top button{border:0;background:none;color:var(--bp-action-text);font-size:17px;padding:4px 0}
 .sheet .bar-top b{font-size:17px}
 .wheel{position:relative;display:flex;justify-content:center;gap:0;background:var(--bp-card);border-radius:14px;padding:8px 12px}
-.wheel .sel{position:absolute;left:12px;right:12px;top:calc(50% - ${ROW_H / 2}px);height:${ROW_H}px;border-radius:8px;background:var(--bp-fill);pointer-events:none}
-.wheel .col{position:relative;height:${ROW_H * 5}px;flex:1;min-width:0;overflow-y:scroll;overscroll-behavior:contain;touch-action:pan-y;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
+.wheel .sel{position:absolute;left:12px;right:12px;top:calc(50% - ${ROW_H / 2}px);height:${ROW_H}px;border-radius:8px;background:var(--bp-neutral);pointer-events:none}
+.wheel .col{position:relative;height:${ROW_H * 5}px;flex:1;min-width:0;overflow-y:scroll;overscroll-behavior:contain;touch-action:pan-y;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,black 30%,black 70%,transparent);mask-image:linear-gradient(transparent,black 30%,black 70%,transparent)}
 .wheel .col::-webkit-scrollbar{display:none}
 .wheel .col div{height:${ROW_H}px;line-height:${ROW_H}px;text-align:center;font-size:24px;font-variant-numeric:tabular-nums;scroll-snap-align:center}
 .wheel .col .padd{scroll-snap-align:none}
 .wheel .colon{align-self:center;flex:none;width:24px;text-align:center;font-size:24px;font-weight:600;pointer-events:none}
 .breasts{display:flex;justify-content:center;gap:28px}
-.breast{position:relative;width:68px;height:68px;border-radius:50%;border:3px dashed var(--bp-sep);background:var(--bp-fill);font-size:24px;font-weight:700;color:var(--bp-sub)}
-.breast.on{border:3px solid var(--bp-chip);background:var(--bp-chip);color:var(--bp-chip-text)}
-.breast.first{border-color:var(--bp-orange)}
-.breast .n{position:absolute;top:-6px;right:-6px;min-width:24px;height:24px;border-radius:12px;background:var(--bp-orange-text);color:#fff;font-size:13px;line-height:24px}
-.breast .n.second{background:var(--bp-off)}
+.breast{position:relative;width:68px;height:68px;border-radius:50%;border:3px dashed var(--bp-sep);background:var(--bp-neutral);font-size:24px;font-weight:700;color:var(--bp-muted)}
+.breast.on{border:3px solid var(--bp-selected);background:var(--bp-selected);color:var(--bp-selected-text)}
+.breast.first{border-color:var(--bp-action-text)}
+.breast .n{position:absolute;top:-6px;right:-6px;min-width:24px;height:24px;border-radius:12px;background:var(--bp-action);color:var(--bp-on-fill);font-size:13px;line-height:24px}
+.breast .n.second{background:var(--bp-neutral);color:var(--bp-text)}
 .stepper{display:flex;align-items:center;gap:14px}
-.stepper button{width:40px;height:40px;border:0;border-radius:50%;background:var(--bp-fill);color:var(--bp-blue);font-size:22px}
+.stepper button{width:40px;height:40px;border:0;border-radius:50%;background:var(--bp-neutral);color:var(--bp-action-text);font-size:22px}
 .stepper span{font-size:20px;font-weight:600;min-width:72px;text-align:center}
-.danger{border:0;border-radius:14px;height:48px;background:var(--bp-card);color:#D70015;font-size:17px}
-:host([dark]) .danger{color:#FF453A}
-.msg{padding:24px;text-align:center;color:var(--bp-sub)}
+.danger{border:0;border-radius:14px;height:48px;background:var(--bp-card);color:var(--bp-danger-text);font-size:17px}
+.msg{padding:24px;text-align:center;color:var(--bp-muted)}
 `;
 
 class BottlePilotView extends HTMLElement {
@@ -209,6 +227,8 @@ class BottlePilotView extends HTMLElement {
     this._tab = "warmer";
     this._sheet = null;
     this._swiped = null;
+    this._folds = new Map(); // day or week -> opened or closed by the user
+    this._weekLogs = new Map(); // entries of opened older weeks
     this._layout = "tabs"; // tabs | wide | card-tabs | single
     this._single = "warmer";
     this._toolbar = false;
@@ -217,7 +237,7 @@ class BottlePilotView extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    this._updateNight();
+    this._updateDark();
     if (first) this._subscribe();
     if (this._menu) { this._menu.hass = hass; }
   }
@@ -233,7 +253,7 @@ class BottlePilotView extends HTMLElement {
   }
 
   connectedCallback() {
-    this._updateNight();
+    this._updateDark();
     if (this._hass && !this._unsub && !this._subscribing) this._subscribe();
     this._render();
   }
@@ -372,12 +392,11 @@ class BottlePilotView extends HTMLElement {
     } catch (_e) { return set; }
   }
 
-  // Night mode follows the dark mode of Home Assistant, which in turn follows the phone
+  // The dark colours follow the dark mode of Home Assistant, which in turn follows the phone
   // (iOS "Automatic" switches at sunset and sunrise): warm, dimmed colours.
-  _updateNight() {
+  _updateDark() {
     const dark = this._hass?.themes?.darkMode ?? window.matchMedia?.("(prefers-color-scheme: dark)").matches;
     this.toggleAttribute("dark", !!dark);
-    this.toggleAttribute("night", !!dark);
   }
 
   _fmtTime(iso) { return iso ? hm(new Date(iso)) : "–"; }
@@ -397,7 +416,7 @@ class BottlePilotView extends HTMLElement {
     const C = 2 * Math.PI * 56;
     const frac = run ? w.progress || 0 : 0;
     const phase = w.phase || "idle";
-    const color = phase === "idle" || phase === "done" ? "var(--bp-off)" : phase === "ready" || phase === "holding" ? "var(--bp-green)" : "var(--bp-orange)";
+    const color = phase === "idle" || phase === "done" ? "var(--bp-muted)" : phase === "ready" || phase === "holding" ? "var(--bp-success)" : "var(--bp-chart)";
     let headline, sub;
     if (!run) {
       headline = `${d.volume} ml · ${this._t(d.mode)}`;
@@ -424,7 +443,7 @@ class BottlePilotView extends HTMLElement {
     if (stats.next) nextLine = this._t("next_meal", { a: this._fmtTime(stats.next.start), b: this._fmtTime(stats.next.end) });
     if (d.nursing && stats.next_breast) nextSub = this._t("next_side", { s: this._t(stats.next_breast === "L" ? "left" : "right") });
     else if (stats.last) nextSub = this._t("last_meal", { ml: stats.last.ml, t: this._fmtTime(stats.last.time) });
-    const stopLabel = phase === "ready" || phase === "holding" ? this._t("taken_out") : this._t("stop");
+    const warm = phase === "ready" || phase === "holding"; // taking the bottle out is the normal end, not a stop
     const sug = !run ? d.suggestion : null;
     // right after a run the water is still warm: only the user knows whether the bottle is new
     const ask = !run && this._askBottle && d.leftover;
@@ -446,22 +465,22 @@ class BottlePilotView extends HTMLElement {
       <div class="card status">
         <div class="ring">
           <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
-            <circle cx="66" cy="66" r="56" fill="none" stroke="var(--bp-chip)" stroke-width="12"/>
+            <circle cx="66" cy="66" r="56" fill="none" stroke="var(--bp-selected)" stroke-width="12"/>
             <circle cx="66" cy="66" r="56" fill="none" stroke="${color}" stroke-opacity="${frac > 0 ? 1 : 0}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * frac).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 66 66)"/>
           </svg>
           <div class="c">${run ? `<span class="v">≈${this._num(w.bottle)}°</span><span class="sub">${this._t("milk")}</span>`
             : `<svg class="bottle" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.warmer}</svg>`}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
-          <span class="phase" style="color:${phase === "idle" || phase === "done" ? "var(--bp-sub)" : phase === "ready" || phase === "holding" ? "var(--bp-green)" : "var(--bp-orange-text)"}">${this._t(`phase_${phase}`)}</span>
+          <span class="phase" style="color:${phase === "idle" || phase === "done" ? "var(--bp-muted)" : phase === "ready" || phase === "holding" ? "var(--bp-success)" : "var(--bp-action-text)"}">${this._t(`phase_${phase}`)}</span>
           <span class="head">${esc(headline)}</span>
           ${sub ? `<span class="sub" style="font-size:14px">${esc(sub)}</span>` : ""}
           ${plugLine ? `<span class="sub">${esc(plugLine)}</span>` : ""}
-          ${run && w.manual ? "" : `<button class="link" data-a="settings" aria-expanded="${!!showSettings}">${this._t(showSettings ? "adjust_done" : "adjust")}</button>`}
         </div>
+        ${run && w.manual ? "" : `<button class="adjust" data-a="settings" aria-expanded="${!!showSettings}">${this._t(showSettings ? "adjust_done" : "adjust")}</button>`}
       </div>
       ${run && w.manual ? `<div class="card info">
-        <div class="ic" style="background:var(--bp-chip);color:var(--bp-orange-text)">${icon("warmer", 20)}</div>
+        <div class="ic" style="background:var(--bp-selected);color:var(--bp-selected-text)">${icon("warmer", 20)}</div>
         <div style="display:flex;flex-direction:column;gap:2px;flex:1">
           <span style="font-size:15px;font-weight:600">${esc(this._t("manual", { t: this._fmtTime(w.started) }))}</span>
           <span class="sub">${this._t("manual_hint")}</span>
@@ -486,7 +505,7 @@ class BottlePilotView extends HTMLElement {
         </div>
       </div>` : ""}
       ${run
-        ? `<button class="big stop" data-a="stop">${stopLabel}</button>`
+        ? `<button class="big ${warm ? "" : "stop"}" data-a="stop">${this._t(warm ? "taken_out" : "stop")}</button>`
         : ask ? `<div class="card suggest" role="group" aria-label="${this._t("same_q")}">
         <div class="row" style="gap:12px">
           <div class="ic">${icon("warmer", 20)}</div>
@@ -551,8 +570,8 @@ class BottlePilotView extends HTMLElement {
       if (diff === 1) return this._t("yesterday");
       return new Date(key).toLocaleDateString(this._hass?.locale?.language || this._lang, { weekday: "long", day: "numeric", month: "numeric" });
     };
-    let html = `<button class="big blue" data-a="new"><span style="font-size:24px;font-weight:500">+</span> ${this._t("new_meal")}</button>`;
-    if (!d.log.length) return `${html}<div class="msg">${this._t("empty_log")}</div>`;
+    let html = `<button class="big" data-a="new"><span style="font-size:24px;font-weight:500">+</span> ${this._t("new_meal")}</button>`;
+    if (!d.log.length && !d.weeks?.length) return `${html}<div class="msg">${this._t("empty_log")}</div>`;
     // average of the last 7 complete days that have entries (today is not over yet)
     const week = [...groups].filter(([key]) => key < today.getTime() && key >= today.getTime() - 7 * 86400000);
     if (week.length) {
@@ -565,25 +584,86 @@ class BottlePilotView extends HTMLElement {
     }
     let first = true;
     for (const [key, entries] of groups) {
-      const total = entries.reduce((a, e) => a + e.ml, 0);
-      const avg = this._perMeal(entries);
-      const unit = (t) => esc(t).replace(/ ml\b/g, ' <span style="text-transform:none">ml</span>');
-      const parts = [esc(label(key)), unit(`${total} ml`), esc(this._t("meals_n", { n: entries.length }))];
-      if (avg != null && entries.length > 1) parts.push(unit(this._t("per_meal", { ml: avg })));
-      html += `<div style="display:flex;flex-direction:column;gap:8px">
-        <span class="cap">${parts.join(" · ")}</span>
-        <div class="list">${entries.map((e) => `
-          <div class="item ${this._swiped === e.id ? "swiped" : ""}" data-id="${esc(e.id)}">
-            <button class="main" data-a="edit" data-id="${esc(e.id)}">
-              <span class="t">${this._fmtTime(e.time)}</span>${this._dots(e.breasts)}<span class="ml">${e.ml} ml</span>
-            </button>
-            <button class="del" data-a="delete" data-id="${esc(e.id)}" tabindex="${this._swiped === e.id ? 0 : -1}">${this._t("delete")}</button>
-          </div>`).join("")}</div>
-        ${first && !this._hintSeen() ? `<span class="sub" style="padding:0 16px;font-size:12px">${this._t("hint_rows")}</span>` : ""}
-      </div>`;
+      const hint = first && !this._hintSeen();
+      html += this._logDay(key, entries, label(key), { fold: key < today.getTime(), open: true, hint });
       first = false;
     }
+    if (d.weeks?.length) {
+      html += `<h2 class="older">${this._t("older_weeks")}</h2>${d.weeks.map((w) => this._logWeek(w, label)).join("")}`;
+    }
     return html;
+  }
+
+  // What the user opened or closed stays that way until the page is left.
+  _isOpen(key, byDefault) { return this._folds.get(key) ?? byDefault; }
+
+  _logDay(key, entries, label, { fold, open, hint }) {
+    const total = entries.reduce((a, e) => a + e.ml, 0);
+    const avg = this._perMeal(entries);
+    const unit = (t) => esc(t).replace(/ ml\b/g, ' <span style="text-transform:none">ml</span>');
+    const parts = [esc(label), unit(`${total} ml`), esc(this._t("meals_n", { n: entries.length }))];
+    if (avg != null && entries.length > 1) parts.push(unit(this._t("per_meal", { ml: avg })));
+    const shown = !fold || this._isOpen(`d${key}`, open);
+    const head = `<span>${parts.join(" · ")}</span>`;
+    return `<div class="day">
+      ${fold ? `<button class="cap fold" data-a="fold" data-v="d${key}" data-open="${shown}" aria-expanded="${shown}">${head}${icon("chevron", 18)}</button>`
+        : `<div class="cap">${head}</div>`}
+      ${shown ? `<div class="list">${entries.map((e) => `
+        <div class="item ${this._swiped === e.id ? "swiped" : ""}" data-id="${esc(e.id)}">
+          <button class="main" data-a="edit" data-id="${esc(e.id)}">
+            <span class="t">${this._fmtTime(e.time)}</span>${this._dots(e.breasts)}<span class="ml">${e.ml} ml</span>
+          </button>
+          <button class="del" data-a="delete" data-id="${esc(e.id)}" tabindex="${this._swiped === e.id ? 0 : -1}">${this._t("delete")}</button>
+        </div>`).join("")}</div>` : ""}
+      ${shown && hint ? `<span class="sub" style="padding:0 16px;font-size:12px">${this._t("hint_rows")}</span>` : ""}
+    </div>`;
+  }
+
+  _logWeek(w, label) {
+    const open = this._isOpen(`w${w.start}`, false);
+    const from = new Date(`${w.start}T12:00:00`), to = new Date(`${w.end}T12:00:00`);
+    const range = new Intl.DateTimeFormat(this._hass?.locale?.language || this._lang, { day: "numeric", month: "numeric" }).formatRange(from, to);
+    // ISO week number: the week belongs to the year of its Thursday
+    const thu = new Date(from); thu.setDate(thu.getDate() + 3);
+    const no = 1 + Math.floor(Math.round((thu - new Date(thu.getFullYear(), 0, 1, 12)) / 86400000) / 7);
+    let body = "";
+    if (open) {
+      const c = this._weekLog(w);
+      const days = new Map();
+      for (const e of c.log || []) {
+        const day = new Date(e.time); day.setHours(0, 0, 0, 0);
+        if (!days.has(day.getTime())) days.set(day.getTime(), []);
+        days.get(day.getTime()).push(e);
+      }
+      body = c.log ? [...days].map(([key, entries]) => this._logDay(key, entries, label(key), { fold: true, open: false })).join("")
+        : `<div class="msg">${this._t(c.failed ? "week_failed" : "loading")}</div>`;
+    }
+    return `<div class="week">
+      <button class="fold" data-a="fold" data-v="w${w.start}" data-open="${open}" aria-expanded="${open}">
+        <span><b>${this._t("week_n", { n: no })}</b> · ${esc(range)}</span>
+        <span class="sub">${this._t("per_day_avg", { ml: Math.round(w.ml / w.days) })}</span>${icon("chevron", 18)}
+      </button>${body ? `<div class="days-in">${body}</div>` : ""}
+    </div>`;
+  }
+
+  // Entries of an opened week: loaded once, and again when something in it changed (rev).
+  _weekLog(w) {
+    const old = this._weekLogs.get(w.start);
+    const same = old && old.rev === w.rev && old.end === w.end;
+    if (same) return old;
+    const c = { rev: w.rev, end: w.end, log: old?.log }; // keep showing the old entries meanwhile
+    this._weekLogs.set(w.start, c);
+    const msg = { type: `${DOMAIN}/log`, start: w.start, end: w.end };
+    if (this._data.entry_id) msg.config_entry_id = this._data.entry_id;
+    this._hass.connection.sendMessagePromise(msg)
+      .then((log) => { c.log = log; })
+      .catch((err) => { console.error("BottlePilot", err); c.failed = true; c.log = undefined; })
+      .finally(() => { if (this._weekLogs.get(w.start) === c) this._render(); });
+    return c;
+  }
+
+  _findEntry(id) {
+    return [this._data.log, ...[...this._weekLogs.values()].map((c) => c.log || [])].flat().find((x) => x.id === id);
   }
 
   _stats() {
@@ -616,7 +696,7 @@ class BottlePilotView extends HTMLElement {
       <div class="card">
         <div class="row" style="align-items:baseline">
           <span style="font-size:17px;font-weight:600">${this._t("next_meal_title")}</span>
-          <span style="font-size:15px;font-weight:600;color:var(--bp-blue)">${s.next ? `${this._fmtTime(s.next.start)}–${this._fmtTime(s.next.end)}` : "–"}</span>
+          <span style="font-size:15px;font-weight:600;color:var(--bp-action-text)">${s.next ? `${this._fmtTime(s.next.start)}–${this._fmtTime(s.next.end)}` : "–"}</span>
         </div>
         <div class="timeline"><div class="ax"></div>${win}${dots.map((t) => `<div class="fd" style="left:${x(t)}"></div>`).join("")}<div class="now" style="left:${x(now)}"></div></div>
         <div class="ticks">${ticks}</div>
@@ -751,8 +831,17 @@ class BottlePilotView extends HTMLElement {
       case "edit":
         this._hintSeen(true);
         if (this._swiped) { this._swiped = null; this._render(); break; }
-        this._openSheet(this._data.log.find((x) => x.id === id));
+        { const entry = this._findEntry(id); if (entry) this._openSheet(entry); }
         break;
+      case "fold": {
+        this._swiped = null;
+        const open = el.dataset.open !== "true";
+        this._folds.set(v, open);
+        const c = this._weekLogs.get(v.slice(1));
+        if (open && c?.failed) this._weekLogs.delete(v.slice(1)); // opening again tries again
+        this._render();
+        break;
+      }
       case "delete": this._swiped = null; this._call("delete_feeding", { id }); break;
       case "sheet-bg": if (e.target === el) this._closeSheet(); break;
       case "cancel": this._closeSheet(); break;
@@ -948,4 +1037,4 @@ for (const def of Object.values(SINGLE_CARDS)) {
   });
 }
 
-console.info(`%c BottlePilot ${VERSION} `, "background:#FF9500;color:#fff;border-radius:4px");
+console.info(`%c BottlePilot ${VERSION} `, "font-weight:bold");

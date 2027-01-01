@@ -171,10 +171,32 @@ async def ws_subscribe(
     _send()
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/log",
+        vol.Required("start"): cv.date,
+        vol.Required("end"): cv.date,
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+    }
+)
+@callback
+def ws_log(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send the feedings of some days (a week the user opened in the log)."""
+    try:
+        coordinator = _coordinator(hass, msg.get(ATTR_CONFIG_ENTRY_ID))
+    except ServiceValidationError:
+        connection.send_error(msg["id"], "not_found", "BottlePilot is not set up")
+        return
+    connection.send_result(msg["id"], coordinator.log_between(msg["start"], msg["end"]))
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register actions, websocket command, card and panel."""
     await _async_register_frontend(hass)
     websocket_api.async_register_command(hass, ws_subscribe)
+    websocket_api.async_register_command(hass, ws_log)
 
     async def handle_start(call: ServiceCall) -> None:
         await _coordinator(hass, call.data.get(ATTR_CONFIG_ENTRY_ID)).async_start(

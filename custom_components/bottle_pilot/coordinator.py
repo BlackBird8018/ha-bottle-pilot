@@ -9,7 +9,7 @@ import logging
 import time
 import uuid
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -58,7 +58,7 @@ from .const import (
     SUGGESTION_TTL,
     TICK,
 )
-from .feeding import Feeding, clean_breasts, predict_next, summary
+from .feeding import OPEN_DAYS, Feeding, between, clean_breasts, older_weeks, predict_next, summary
 from .learning import Learned, learn
 from .model import Event, Leftover, Mode, Phase, RunConfig, ThermalParams, WarmRun
 from .texts import text
@@ -72,7 +72,6 @@ ASK_BOTTLE_ABOVE_ROOM = 2.0  # K, a bottle this much warmer than the room is wor
 PLUG_LOST_AFTER = 30.0  # s without a usable plug reading -> stop
 EXTERNAL_OFF_AFTER = 10.0  # s after our last command
 ETA_EVERY = 30.0  # s
-UI_LOG_DAYS = 8
 
 
 def parse_volumes(value: str | None) -> list[int]:
@@ -117,6 +116,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )
         self.feedings: list[Feeding] = []
+        self._weeks: tuple[date, list[dict[str, Any]]] | None = None  # cache for the card
         self.volume: int = 90
         self.mode: Mode = Mode.PRECISE
         self.fridge: bool = False
@@ -145,6 +145,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.leftover_at: datetime | None = None
         # where the current run started from, kept when its settings change
         self._start_bottle: float | None = None  # None: a new bottle
+        # bath probe at the start: the temperature of a bottle waiting in the bath
+        self._start_probe: float | None = None
         self._start_plate: float = 0.0
 
     # ---- configuration -------------------------------------------------
@@ -242,6 +244,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
 
     async def _async_save(self) -> None:
+        self._weeks = None  # entries may have changed
         await self._store.async_save(self._dump())
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -333,6 +336,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             start_bottle = bottle  # the same bottle as in the last run, still warm
         elif self.fridge:
             start_bottle = float(conf.get(CONF_FRIDGE_TEMPERATURE, DEFAULT_FRIDGE))
+        elif self._start_probe is not None:
+            start_bottle = self._start_probe  # it has been waiting in the water bath
         else:
             start_bottle = room
         hold = min(MAX_HOLD_MINUTES, int(conf.get(CONF_HOLD_MINUTES, DEFAULT_HOLD_MINUTES)))
@@ -360,17 +365,24 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         (button, automation, plug switched on by hand) it is taken as the same
         bottle, so a warm bottle is never heated as if it were cold; with
         "from the fridge" switched on it is a new one.
+
+        With a bath probe a bottle that is not from the fridge is taken to be as
+        warm as the bath: it usually waits in the water for the start. Only a
+        bottle the user calls new, put into a still warm bath, is at room
+        temperature.
         """
         room = self._room()
         bath = _float_state(self.hass, self.conf.get(CONF_BATH_TEMPERATURE))
         leftover = self._leftover_now(room)
         self._start_bottle, self._start_plate = None, 0.0
+        self._start_probe = None if same_bottle is False else bath
         if leftover is not None:
             if bath is None:
                 bath = leftover.bath
                 self._start_plate = leftover.plate
             if (same_bottle if same_bottle is not None else not self.fridge):
-                self._start_bottle = leftover.bottle
+                # the probe also corrects how far the bottle has cooled down with the bath
+                self._start_bottle = leftover.bottle + (bath - leftover.bath)
         self.leftover = self.leftover_at = None  # used up; the new run leaves its own
         self.run = WarmRun(self._run_config(room, bath, self._start_bottle), self.params)
         self.run.plate = self._start_plate
@@ -716,6 +728,16 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         since = dt_util.utcnow() - timedelta(days=LOG_KEEP_DAYS)
         self.feedings = [f for f in self.feedings if f.time >= since]
 
+    def log_between(self, first: date, last: date) -> list[dict[str, Any]]:
+        """Entries of some days for the card, which only gets the last days by itself."""
+        tz = dt_util.get_default_time_zone()
+        return [f.as_dict() for f in between(self.feedings, first, last, tz)]
+
+    def _older_weeks(self, today: date) -> list[dict[str, Any]]:
+        if self._weeks is None or self._weeks[0] != today:
+            self._weeks = (today, older_weeks(self.feedings, today, dt_util.get_default_time_zone()))
+        return self._weeks[1]
+
     # ---- UI state ------------------------------------------------------
     def _at(self, seconds: float | None) -> str | None:
         if seconds is None or self._run_started is None:
@@ -754,12 +776,7 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ready_at=self._at(run.ready_at),
                 done_at=self._at(run.ready_at + run.cfg.hold_s) if run.ready_at is not None else None,
             )
-        since = now - timedelta(days=UI_LOG_DAYS)
-        log = [
-            f.as_dict()
-            for f in sorted(self.feedings, key=lambda f: f.time, reverse=True)
-            if f.time >= since
-        ]
+        today = now.astimezone(tz).date()
         return {
             "nursing": self.nursing,
             "volumes": self.volumes,
@@ -773,6 +790,8 @@ class BottlePilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "suggestion": (
                 {"time": sug[0].isoformat(), "ml": sug[1]} if (sug := self._suggestion()) else None
             ),
-            "log": log,
+            # today and the open days one by one, older weeks as totals (loaded when opened)
+            "log": self.log_between(today - timedelta(days=OPEN_DAYS), date.max),
+            "weeks": self._older_weeks(today),
             "stats": summary(self.feedings, now, tz, self.nursing),
         }

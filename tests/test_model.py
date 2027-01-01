@@ -283,3 +283,81 @@ def test_restart_from_the_warm_bath():
     """Stopped and started again at once (18.12. 20:45): without the leftover the bottle got far too hot."""
     assert _restart(leftover_known=False) > 42.0
     assert _restart(leftover_known=True) < 39.5
+
+
+def _equalize(start_guess, ready=True, minutes=60, no_heat=False):
+    """1.1.2027: the bottle waited in a 20.3 °C bath but was taken to be at room temperature.
+
+    The plant loses more heat than the model thinks, the bath probe is used.
+    """
+    base = dict(ml=60, mode=m.Mode.PRECISE, start_bath=20.3, room=22.8, target=38)
+    plant = m.WarmRun(
+        m.RunConfig(start_bottle=20.3, **base), m.ThermalParams(p_a=130.4, c_bath=746, loss=0.9)
+    )
+    ctl = m.WarmRun(
+        m.RunConfig(start_bottle=start_guess, **base), m.ThermalParams(p_a=130.4, c_bath=746, loss=0.16)
+    )
+    plug, events, pulses, peak = True, [], [], 0.0
+    for k in range(int(minutes * 60 / 5)):
+        power = plant.params.power_at(plant.bath) if plug and not no_heat else 0.0
+        plant._physics(5, power)
+        events += [(k * 5, e, plant.bottle) for e in ctl.tick(5, power, plug, round(plant.bath, 1))]
+        if ctl.want_on and not plug:
+            pulses.append((k * 5, ctl.phase))
+        plug = ctl.want_on
+        peak = max(peak, plant.bottle)
+        if ctl.phase == m.Phase.DONE:
+            break
+    return ctl, events, pulses, peak
+
+
+@pytest.mark.parametrize("guess", [20.3, 22.8])
+def test_equalizing_tops_up_instead_of_getting_stuck(guess):
+    ctl, events, pulses, peak = _equalize(guess)
+    print(guess, events, pulses[:4], peak)
+    assert pulses and pulses[0][1] == m.Phase.EQUALIZING
+    assert all(b - a >= ctl.cfg.pulse_gap_s for (a, _), (b, _) in zip(pulses, pulses[1:]))
+    assert [e for _, e, _ in events] == [m.Event.READY, m.Event.HOLD_END]
+    assert events[0][0] < 20 * 60
+    assert peak < 39.5
+
+
+def test_bottle_start_from_the_bath_is_closer():
+    """With the right start temperature 'ready' is true for the real bottle."""
+    bottle_at_ready = {g: _equalize(g)[1][0][2] for g in (20.3, 22.8)}
+    print(bottle_at_ready)
+    assert abs(bottle_at_ready[20.3] - 37.5) < 0.3
+    assert bottle_at_ready[22.8] < bottle_at_ready[20.3]
+
+
+def test_equalizing_gives_up_without_heat():
+    """Heater does not warm the bath (no water, warmer off): end the run, do not pulse for ever."""
+    ctl, events, pulses, _ = _equalize(20.3, minutes=90, no_heat=True)
+    assert ctl.phase == m.Phase.DONE and ctl.want_on is False
+    assert [e for _, e, _ in events] == [m.Event.TIMEOUT]
+    assert len(pulses) <= 12
+
+
+# 1.1.2027 from the cut at 01:25:11: seconds since the cut, bath probe in °C
+STUCK_BATH = [
+    (0, 38.1), (30, 41.5), (60, 43.0), (110, 42.8), (155, 42.2), (200, 41.4), (245, 40.8),
+    (305, 40.0), (360, 39.4), (425, 38.8), (505, 38.2), (585, 37.6), (690, 37.0), (785, 36.4),
+    (915, 35.8), (995, 35.4)]
+
+
+def test_recorded_night_asks_for_heat():
+    cfg = m.RunConfig(ml=60, mode=m.Mode.PRECISE, start_bottle=22.8, start_bath=20.3, room=22.8, target=38)
+    run = m.WarmRun(cfg, m.ThermalParams(p_a=130.4, c_bath=746, loss=0.16))
+    run.phase, run.t, run.cut_at, run.want_on = m.Phase.EQUALIZING, 190.0, 190.0, False
+    run.bath, run.bottle, run.plate = 38.1, 24.9, 6600.0
+    asked = None
+    for k in range(1, 200):
+        t = k * 5
+        (t0, b0), (t1, b1) = next(p for p in zip(STUCK_BATH, STUCK_BATH[1:]) if p[0][0] <= t <= p[1][0])
+        run.tick(5, 0.0, False, b0 + (b1 - b0) * (t - t0) / (t1 - t0))
+        if run.want_on:
+            asked = t
+            break
+    print("asked", asked, run.bottle, run.bath)
+    assert asked is not None and asked < 10 * 60
+    assert run.bath > run.bottle  # before the bath is colder than the bottle

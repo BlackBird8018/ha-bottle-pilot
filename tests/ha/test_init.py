@@ -296,3 +296,37 @@ async def test_leftover_fades_back_to_room(hass: HomeAssistant, setup_entry, plu
     await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
     cfg = coordinator.run.cfg
     assert cfg.start_bath == cfg.room and cfg.start_bottle == cfg.room
+
+
+async def test_bottle_starts_at_bath_probe_temperature(hass: HomeAssistant, setup_entry, plug) -> None:
+    """A bottle not from the fridge has been waiting in the bath, not in the room."""
+    coordinator = setup_entry.runtime_data
+    coordinator._start_probe = None
+    coordinator.fridge = False
+    coordinator._start_bottle = None
+    assert coordinator._run_config(room=22.8, bath=20.3).start_bottle == 22.8  # no probe
+    coordinator._start_probe = 20.3
+    assert coordinator._run_config(room=22.8, bath=20.3).start_bottle == 20.3
+    coordinator.fridge = True
+    assert coordinator._run_config(room=22.8, bath=20.3).start_bottle < 10
+
+
+async def test_older_weeks_are_totals_and_load_on_demand(hass: HomeAssistant, setup_entry, hass_ws_client) -> None:
+    coordinator = setup_entry.runtime_data
+    old = dt_util.utcnow() - timedelta(days=20)
+    feeding_id = await coordinator.async_log_feeding(old, "", 90)
+    await coordinator.async_log_feeding(None, "", 60)
+    snapshot = coordinator.snapshot()
+    assert [e["ml"] for e in snapshot["log"]] == [60]
+    (week,) = snapshot["weeks"]
+    assert (week["ml"], week["count"]) == (90, 1)
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/log", "start": week["start"], "end": week["end"]})
+    answer = await client.receive_json()
+    assert answer["success"] and [e["id"] for e in answer["result"]] == [feeding_id]
+
+    await coordinator.async_update_feeding(feeding_id, ml=100)
+    assert coordinator.snapshot()["weeks"][0]["ml"] == 100
+    await coordinator.async_delete_feeding(feeding_id)
+    assert coordinator.snapshot()["weeks"] == []

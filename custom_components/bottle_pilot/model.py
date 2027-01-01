@@ -104,6 +104,7 @@ class RunConfig:
     # the bath keeps rising for 1-2 min after a pulse (plate, probe): wait for it
     pulse_gap_s: float = 150.0
     hold_below: float = 0.5  # K, pulse once the bath incl. plate heat is this far below target
+    max_equalize_s: float = 30 * 60  # give up when the bottle is still not ready this long after the cut
 
 
 @dataclass
@@ -186,12 +187,14 @@ class WarmRun:
             if sim.bottle >= sim.ready_temperature:
                 return i * step
             heater = 0.0
-            if sim.phase == Phase.HEATING and sim.bath < sim.cutoff:
+            if sim.phase == Phase.EQUALIZING:
+                sim._top_up()
+            if (sim.phase == Phase.HEATING or sim.want_on) and sim.bath < sim.cutoff:
                 heater = sim.params.power_at(sim.bath)
             sim._physics(step, heater)
             sim.t += step
             if sim.phase == Phase.HEATING and i % 6 == 5 and sim._should_cut():
-                sim.phase = Phase.EQUALIZING
+                sim._cut()
         return None
 
     @property
@@ -276,6 +279,11 @@ class WarmRun:
                 self.ready_at = self.t
                 self.phase = Phase.READY if cfg.mode == Mode.EXPRESS else Phase.HOLDING
                 events.append(self._once(Event.READY))
+            elif self.cut_at is not None and self.t - self.cut_at >= cfg.max_equalize_s:
+                self.phase = Phase.DONE
+                events.append(self._once(Event.TIMEOUT))
+            else:
+                self._top_up()
         elif self.phase == Phase.READY:
             if self.bottle >= cfg.overheat:
                 events.append(self._once(Event.OVERHEAT))
@@ -289,7 +297,7 @@ class WarmRun:
                 self.want_on = False
                 events.append(self._once(Event.HOLD_END))
 
-        if self.phase in (Phase.EQUALIZING, Phase.READY, Phase.DONE):
+        if self.phase in (Phase.READY, Phase.DONE):
             self.want_on = False
         return [e for e in events if e is not None]
 
@@ -321,6 +329,7 @@ class WarmRun:
             if self.phase == Phase.EQUALIZING and not self.nuk_cut and not self._should_cut():
                 self.phase = Phase.HEATING
                 self.cut_at = None
+                self.pulse_until = None
                 self.want_on = True
         elif self.phase == Phase.READY:
             self.phase = Phase.HOLDING
@@ -331,6 +340,36 @@ class WarmRun:
         self.cut_at = self.t
         self.phase = Phase.EQUALIZING
 
+    def _pulse_running(self) -> bool:
+        """Keep a running heating pulse going, or switch the heater off."""
+        if self.pulse_until is not None and self.t < self.pulse_until:
+            return True
+        self.pulse_until = None
+        self.want_on = False
+        return False
+
+    def _start_pulse(self) -> None:
+        self.want_on = True
+        self.last_pulse = self.t
+        self.pulse_until = self.t + self.cfg.pulse_s
+
+    def _top_up(self) -> None:
+        """Heat a little more when the remaining warmth will not make the bottle ready.
+
+        The heater is cut on a prediction. If that was too optimistic the bath
+        cools down below the bottle and the bottle never gets ready (1.1.2027:
+        bottle stuck at 37.1 °C with 37.5 °C needed, heater off for good).
+        """
+        if self._pulse_running() or Event.TIMEOUT.value in self.sent:
+            return
+        since = max(self.cut_at or 0.0, self.last_pulse or 0.0)
+        if (
+            self.t - since >= self.cfg.pulse_gap_s
+            and self.bath < self.cfg.max_bath
+            and self.predicted_peak() < self.ready_temperature + 0.1
+        ):
+            self._start_pulse()
+
     def _hold(self) -> None:
         """Short heating pulses keep the bath around the target.
 
@@ -340,18 +379,12 @@ class WarmRun:
         December 19: bath up to 43 °C, bottle up to 40 °C).
         """
         cfg = self.cfg
-        if self.pulse_until is not None:
-            if self.t >= self.pulse_until:
-                self.pulse_until = None
-                self.want_on = False
+        if self._pulse_running():
             return
-        self.want_on = False
         gap_ok = self.last_pulse is None or self.t - self.last_pulse >= cfg.pulse_gap_s
         bath = self.bath + self.plate / self.params.c_bath
         if gap_ok and bath < cfg.target - cfg.hold_below and self.bottle < cfg.target:
-            self.want_on = True
-            self.last_pulse = self.t
-            self.pulse_until = self.t + cfg.pulse_s
+            self._start_pulse()
 
     def _once(self, event: Event) -> Event | None:
         # "ready" means something else per mode (take out / kept warm): one push each

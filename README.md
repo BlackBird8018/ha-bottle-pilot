@@ -57,6 +57,8 @@ you roughly when the next feeding is due.
 - **No typing after warming:** when you take the bottle out, BottlePilot offers the
   feeding for the log, already filled in with the time and the amount. One tap saves it.
 - Tap an entry to edit it, swipe left to delete it.
+- The last seven days are open and can be folded away one by one. Older entries are sorted
+  into weeks, closed until you tap them. Entries are kept for two years.
 - Don't breastfeed? Switch nursing off in the options. The breast buttons and the side
   suggestion then disappear.
 
@@ -130,8 +132,11 @@ anyway, add them under *Configure*:
   bath temperature during the run. After every run it also learns how much water is in
   your warmer and how your heater behaves. This makes later runs more accurate, even
   when the probe is no longer in.
-- **Room thermometer:** BottlePilot then knows how warm the bottle is at the start and how
-  much heat gets lost. Together with the bath thermometer this is learned too.
+  A bottle that is not from the fridge is taken to be as warm as the bath when you press
+  start, so leave it in the water for a while before. This does not fit a cold bottle put
+  into water that is already warm.
+- **Room thermometer:** BottlePilot then knows how much heat gets lost and, without a bath
+  thermometer, how warm the bottle is at the start. Together with the bath thermometer this is learned too.
 
 BottlePilot only learns from runs that went normally, and it adjusts in small steps.
 The sensor *Learned runs* on the device page shows how many runs it has learned from.
@@ -165,7 +170,7 @@ the warmer's own thermostat cuts out, that moment serves as a reference point, w
 learned again in every run because the knob has no scale. An energy balance of heater
 plate, water bath and bottle then predicts the bottle temperature. BottlePilot switches
 the plug off as soon as the heat already in the bath is enough to bring the bottle to the
-target.
+target. If that turns out not to be enough, it heats again in short pulses.
 
 ## License
 

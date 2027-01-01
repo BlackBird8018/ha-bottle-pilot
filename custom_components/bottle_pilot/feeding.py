@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, tzinfo
 from statistics import median
+from zlib import crc32
 
 MIN_GAP = timedelta(minutes=30)
 MAX_GAP = timedelta(hours=8)
@@ -15,6 +16,7 @@ NIGHT_START = 22  # night band 22:00-06:00
 NIGHT_END = 6
 RECENT_DAYS = 3  # these days count double
 WINDOW_DAYS = 7
+OPEN_DAYS = 7  # complete days the log shows one by one; older ones are sorted into weeks
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,40 @@ def day_totals(
     return [
         {"date": d.isoformat(), "ml": v[0], "count": v[1]}
         for d, v in sorted(totals.items())
+    ]
+
+
+def between(feedings: list[Feeding], first: date, last: date, tz: tzinfo) -> list[Feeding]:
+    """Feedings of the days first to last (both included), newest first."""
+    return sorted(
+        (f for f in feedings if first <= f.time.astimezone(tz).date() <= last),
+        key=lambda f: f.time,
+        reverse=True,
+    )
+
+
+def older_weeks(feedings: list[Feeding], today: date, tz: tzinfo) -> list[dict]:
+    """Totals per calendar week (from Monday) of everything older than the open days.
+
+    The newest week ends where the open days begin, so nothing shows up twice.
+    rev changes whenever an entry of the week changes: the card then loads it again.
+    """
+    last = today - timedelta(days=OPEN_DAYS + 1)
+    weeks: dict[date, list[tuple[date, Feeding]]] = {}
+    for f in sorted(feedings, key=lambda f: f.time):
+        day = f.time.astimezone(tz).date()
+        if day <= last:
+            weeks.setdefault(day - timedelta(days=day.weekday()), []).append((day, f))
+    return [
+        {
+            "start": monday.isoformat(),
+            "end": min(monday + timedelta(days=6), last).isoformat(),
+            "ml": sum(f.ml for _, f in items),
+            "count": len(items),
+            "days": len({day for day, _ in items}),
+            "rev": crc32(repr([f.as_dict() for _, f in items]).encode()),
+        }
+        for monday, items in sorted(weeks.items(), reverse=True)
     ]
 
 

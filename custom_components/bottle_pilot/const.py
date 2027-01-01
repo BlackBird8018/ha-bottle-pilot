@@ -45,7 +45,7 @@ SUGGESTION_TTL = timedelta(hours=2)
 # below this progress a stop by hand counts as cancelled, not as taken out
 SUGGEST_MIN_PROGRESS = 0.5
 STORAGE_VERSION = 1
-LOG_KEEP_DAYS = 120
+LOG_KEEP_DAYS = 2 * 366
 
 SERVICE_START = "start"
 SERVICE_STOP = "stop"

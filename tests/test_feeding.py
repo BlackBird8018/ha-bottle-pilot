@@ -89,3 +89,41 @@ def test_summary_compares_yesterday_up_to_same_time():
     assert s["yesterday_same_time_count"] == 2
     assert s["yesterday_ml"] == 250
     assert s["today_ml"] == 120
+
+
+def _older_log():
+    # Friday 1 January 2027, 02:00; one feeding every 6 hours for 30 days
+    now = datetime(2027, 1, 1, 2, 0, tzinfo=TZ)
+    return now, make([(now - timedelta(hours=6 * i), "L", 50) for i in range(4 * 30)])
+
+
+def test_older_weeks_start_where_the_open_days_end():
+    now, log = _older_log()
+    weeks = f.older_weeks(log, now.date(), TZ)
+    # open: 25.12. to today; the week of 21.12. only has its first four days here
+    assert [(w["start"], w["end"]) for w in weeks[:2]] == [
+        ("2026-12-21", "2026-12-24"), ("2026-12-14", "2026-12-20")
+    ]
+    assert (weeks[0]["days"], weeks[0]["count"], weeks[0]["ml"]) == (4, 16, 800)
+    recent = f.between(log, now.date() - timedelta(days=f.OPEN_DAYS), now.date(), TZ)
+    assert sum(w["count"] for w in weeks) + len(recent) == len(log)
+
+
+def test_week_entries_match_the_total_and_rev_follows_edits():
+    now, log = _older_log()
+    week = f.older_weeks(log, now.date(), TZ)[1]
+    items = f.between(
+        log, datetime.fromisoformat(week["start"]).date(), datetime.fromisoformat(week["end"]).date(), TZ
+    )
+    assert len(items) == week["count"] and items[0].time > items[-1].time
+    i = log.index(items[3])
+    log[i] = f.Feeding(items[3].id, items[3].time, "R", items[3].ml)  # same totals, other side
+    changed = f.older_weeks(log, now.date(), TZ)
+    assert changed[1]["rev"] != week["rev"]
+    assert changed[0]["rev"] == f.older_weeks(log, now.date(), TZ)[0]["rev"]
+
+
+def test_no_older_weeks_without_old_entries():
+    now, log = _older_log()
+    assert f.older_weeks(log[:8], now.date(), TZ) == []
+    assert f.older_weeks([], now.date(), TZ) == []

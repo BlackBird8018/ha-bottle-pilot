@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 BlackBird8018
+# SPDX-License-Identifier: Apache-2.0
+
+name: My bottle warmer works (or doesn't)
+description: Tell us which warmer and plug you use, so others know what works
+labels: [hardware]
+body:
+  - type: input
+    id: warmer
+    attributes:
+      label: Bottle warmer (brand, model, watts)
+    validations:
+      required: true
+  - type: input
+    id: plug
+    attributes:
+      label: Smart plug with power metering
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How well does it work?
+      options:
+        - Works well
+        - Works, but the estimate is off
+        - Doesn't work
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything worth knowing (amount, bath thermometer, how far off)

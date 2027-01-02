@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 BlackBird8018 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html><head><meta charset="utf-8"><style>body{margin:0;font-family:-apple-system,"Inter",sans-serif}</style></head>
+<body><script src="card.js"></script><script>
+// Renders the card with a fake hass object that feeds it the demo snapshot.
+async function show(kind, layout, dark, tab) {
+  const data = (await (await fetch("data.json")).json())[kind];
+  const v = document.createElement("bottle-pilot-view");
+  v.configure({ layout, toolbar: false });
+  v.hass = { language: "en", locale: { language: "en" }, themes: { darkMode: dark },
+    connection: { subscribeMessage: (cb) => { cb(data); return Promise.resolve(() => {}); } },
+    callService: () => Promise.resolve() };
+  document.body.style.background = dark ? "#0D0A08" : "#F2F2F7";
+  document.body.appendChild(v);
+  if (tab) {
+    await new Promise((r) => setTimeout(r, 50));
+    v.shadowRoot.querySelector(`button[data-a="tab"][data-v="${tab}"]`)?.click();
+  }
+}
+</script></body></html>
